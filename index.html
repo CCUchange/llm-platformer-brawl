@@ -1,0 +1,3429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>大模型闯关大乱斗 · LLM Platformer Brawl</title>
+  <style>
+    /* =========================================================
+       全局样式与高饱和卡通赛博 UI 设计
+    ========================================================= */
+    :root {
+      --bg-dark: #0b0e1e;
+      --panel-bg: rgba(16, 20, 42, 0.88);
+      --border-glow: #38bdf8;
+      --accent-yellow: #facc15;
+      --accent-pink: #f43f5e;
+      --accent-green: #4ade80;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: var(--text-main);
+      touch-action: none;
+    }
+
+    #game-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 30%, #1e1b4b, #090b16);
+    }
+
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* =========================================================
+       顶部 HUD 界面
+    ========================================================= */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 10px 14px;
+      display: none;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 20;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .hud-pill {
+      background: rgba(15, 23, 42, 0.82);
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      border-radius: 16px;
+      padding: 6px 12px;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.45), 0 0 14px rgba(56, 189, 248, 0.2);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 800;
+      font-size: 14px;
+    }
+
+    .hud-char-badge {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 900;
+      border: 2px solid #fff;
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+    }
+
+    .hp-hearts {
+      display: flex;
+      gap: 3px;
+      font-size: 16px;
+      line-height: 1;
+    }
+
+    .skill-bar-wrap {
+      width: 68px;
+      height: 12px;
+      background: rgba(0, 0, 0, 0.55);
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .skill-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #38bdf8, #a855f7, #f43f5e);
+      transition: width 0.08s linear;
+    }
+
+    .progress-wrap {
+      width: 110px;
+      height: 10px;
+      background: rgba(0, 0, 0, 0.55);
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #4ade80, #facc15);
+      border-radius: 999px;
+    }
+
+    .combo-badge {
+      background: linear-gradient(135deg, #f43f5e, #f59e0b);
+      color: #fff;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 900;
+      border: 2px solid #fff;
+      box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+      display: none;
+      animation: popPulse 0.35s ease;
+    }
+
+    @keyframes popPulse {
+      0% { transform: scale(1.45) rotate(-5deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+
+    .icon-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      background: rgba(15, 23, 42, 0.85);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.5);
+      transition: transform 0.1s, background 0.15s;
+    }
+
+    .icon-btn:hover {
+      background: rgba(30, 41, 59, 0.95);
+      border-color: #38bdf8;
+    }
+
+    .icon-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+    }
+
+    /* =========================================================
+       全屏弹窗覆盖层（开始界面 / 暂停 / 结算 / 失败 / 通关）
+    ========================================================= */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(8, 11, 26, 0.72);
+      backdrop-filter: blur(6px);
+      z-index: 40;
+      overflow-y: auto;
+    }
+
+    .overlay.active {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 820px;
+      max-height: 94vh;
+      overflow-y: auto;
+      background: linear-gradient(160deg, rgba(22, 27, 58, 0.96), rgba(11, 15, 34, 0.98));
+      border: 3px solid rgba(56, 189, 248, 0.65);
+      border-radius: 26px;
+      padding: 20px 22px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), 0 0 32px rgba(99, 102, 241, 0.35);
+      text-align: center;
+      position: relative;
+    }
+
+    .modal-card.compact {
+      max-width: 460px;
+    }
+
+    .game-title {
+      margin: 0 0 6px;
+      font-size: clamp(24px, 4.5vw, 40px);
+      font-weight: 900;
+      letter-spacing: 1px;
+      background: linear-gradient(90deg, #38bdf8, #facc15, #f43f5e, #a855f7);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.7));
+    }
+
+    .subtitle {
+      margin: 0 0 14px;
+      font-size: 13px;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+
+    /* 角色选择网格 */
+    .char-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+      gap: 10px;
+      margin: 12px 0 16px;
+    }
+
+    .char-card {
+      background: rgba(30, 41, 59, 0.65);
+      border: 2.5px solid rgba(255, 255, 255, 0.16);
+      border-radius: 18px;
+      padding: 10px 8px;
+      cursor: pointer;
+      transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.15s, box-shadow 0.15s;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      position: relative;
+    }
+
+    .char-card:hover {
+      transform: translateY(-4px) scale(1.03);
+      border-color: rgba(255, 255, 255, 0.5);
+    }
+
+    .char-card.selected {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: #facc15;
+      box-shadow: 0 0 18px rgba(250, 204, 21, 0.45), 0 5px 0 rgba(0, 0, 0, 0.4);
+      transform: translateY(-3px) scale(1.04);
+    }
+
+    .char-card.selected::after {
+      content: "✓ 出战";
+      position: absolute;
+      top: -9px;
+      right: -6px;
+      background: #facc15;
+      color: #0f172a;
+      font-size: 10px;
+      font-weight: 900;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 2px solid #0f172a;
+    }
+
+    .char-preview-canvas {
+      width: 68px;
+      height: 68px;
+      display: block;
+    }
+
+    .char-name {
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff;
+      line-height: 1.2;
+    }
+
+    .char-skill-tag {
+      font-size: 10px;
+      color: #93c5fd;
+      background: rgba(15, 23, 42, 0.75);
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
+    /* 控制提示条 */
+    .controls-hint {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px 14px;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1.5px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      padding: 9px 12px;
+      margin-bottom: 16px;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    .kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: #1e293b;
+      border: 1px solid #64748b;
+      color: #facc15;
+      font-weight: 800;
+      font-size: 11px;
+      margin: 0 2px;
+    }
+
+    /* 卡通果冻大按钮 */
+    .btn-row {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .cartoon-btn {
+      border: 3px solid #0f172a;
+      border-radius: 18px;
+      padding: 12px 26px;
+      font-size: 16px;
+      font-weight: 900;
+      cursor: pointer;
+      color: #0f172a;
+      background: linear-gradient(180deg, #fde047, #f59e0b);
+      box-shadow: 0 6px 0 #0f172a, 0 0 20px rgba(250, 204, 21, 0.4);
+      transition: transform 0.1s, box-shadow 0.1s, filter 0.15s;
+      letter-spacing: 0.5px;
+    }
+
+    .cartoon-btn:hover {
+      filter: brightness(1.08);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 0 #0f172a, 0 0 24px rgba(250, 204, 21, 0.55);
+    }
+
+    .cartoon-btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #0f172a;
+    }
+
+    .cartoon-btn.secondary {
+      color: #fff;
+      background: linear-gradient(180deg, #38bdf8, #2563eb);
+      box-shadow: 0 6px 0 #0f172a, 0 0 18px rgba(56, 189, 248, 0.35);
+    }
+
+    .cartoon-btn.danger {
+      color: #fff;
+      background: linear-gradient(180deg, #fb7185, #e11d48);
+      box-shadow: 0 6px 0 #0f172a, 0 0 18px rgba(244, 63, 94, 0.35);
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin: 14px 0;
+    }
+
+    .stat-box {
+      background: rgba(15, 23, 42, 0.72);
+      border: 2px solid rgba(255, 255, 255, 0.15);
+      border-radius: 14px;
+      padding: 10px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: #94a3b8;
+      font-weight: 700;
+    }
+
+    .stat-value {
+      font-size: 22px;
+      font-weight: 900;
+      color: #facc15;
+      margin-top: 2px;
+    }
+
+    /* =========================================================
+       移动端虚拟按键（触屏友好，大触控区，防误触）
+    ========================================================= */
+    #touch-controls {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      right: 14px;
+      display: none;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+      z-index: 30;
+    }
+
+    #touch-controls.visible {
+      display: flex;
+    }
+
+    .touch-cluster {
+      display: flex;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .touch-btn {
+      width: 66px;
+      height: 66px;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 255, 255, 0.45);
+      background: rgba(15, 23, 42, 0.62);
+      color: #fff;
+      font-size: 22px;
+      font-weight: 900;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 5px 0 rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(4px);
+      touch-action: none;
+    }
+
+    .touch-btn span.sub {
+      font-size: 10px;
+      font-weight: 800;
+      opacity: 0.9;
+    }
+
+    .touch-btn.jump-btn {
+      width: 74px;
+      height: 74px;
+      background: rgba(34, 197, 94, 0.55);
+      border-color: #86efac;
+    }
+
+    .touch-btn.skill-btn {
+      width: 68px;
+      height: 68px;
+      background: rgba(244, 63, 94, 0.58);
+      border-color: #fda4af;
+    }
+
+    .touch-btn.pressed {
+      transform: scale(0.9) translateY(3px);
+      filter: brightness(1.35);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
+    }
+
+    /* 顶部短暂提示横幅 */
+    #toast-banner {
+      position: absolute;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-20px);
+      background: linear-gradient(90deg, #0f172a, #1e1b4b);
+      border: 2px solid #facc15;
+      color: #facc15;
+      padding: 7px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 900;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 35;
+      transition: opacity 0.25s, transform 0.25s;
+      white-space: nowrap;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+    }
+
+    #toast-banner.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* =========================================================
+       全局品牌悬浮水印（不拦截点击与触屏操作）
+    ========================================================= */
+    #watermark-badge {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 4px 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.48);
+      border: 1.5px solid rgba(255, 255, 255, 0.18);
+      color: rgba(248, 250, 252, 0.68);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      pointer-events: none;
+      z-index: 45;
+      backdrop-filter: blur(3px);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+      white-space: nowrap;
+    }
+
+    @media (max-width: 640px) {
+      #hud { padding: 8px 8px; }
+      .hud-pill { padding: 4px 8px; font-size: 12px; border-radius: 12px; }
+      .progress-wrap { width: 62px; }
+      .skill-bar-wrap { width: 46px; }
+      .icon-btn { width: 34px; height: 34px; font-size: 14px; }
+      .char-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+      .modal-card { padding: 14px 12px; border-radius: 20px; }
+      .touch-btn { width: 58px; height: 58px; font-size: 18px; }
+      .touch-btn.jump-btn { width: 66px; height: 66px; }
+      .touch-btn.skill-btn { width: 60px; height: 60px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper">
+    <!-- 主游戏画布 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 顶部 HUD -->
+    <div id="hud">
+      <div class="hud-group">
+        <div class="hud-pill">
+          <span id="hud-char-badge" class="hud-char-badge">G</span>
+          <div id="hud-hp" class="hp-hearts"></div>
+        </div>
+        <div class="hud-pill" title="冲刺技能冷却">
+          <span>⚡</span>
+          <div class="skill-bar-wrap">
+            <div id="hud-skill-bar" class="skill-bar-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <div class="hud-pill">
+          <span id="hud-level" style="color:#38bdf8;">LV 1/3</span>
+          <div class="progress-wrap" title="距离 AGI 之门进度">
+            <div id="hud-progress" class="progress-fill"></div>
+          </div>
+          <span>🌀</span>
+        </div>
+        <div class="hud-pill">
+          <span>🪙</span>
+          <span id="hud-score" style="color:#facc15;">0</span>
+        </div>
+        <div id="hud-combo" class="combo-badge">COMBO x2!</div>
+      </div>
+
+      <div class="hud-group">
+        <button id="btn-touch-toggle" class="icon-btn" title="显示/隐藏触屏按键">📱</button>
+        <button id="btn-mute" class="icon-btn" title="静音切换 (M)">🔊</button>
+        <button id="btn-restart" class="icon-btn" title="重开本关 (R)">🔄</button>
+        <button id="btn-pause" class="icon-btn" title="暂停 (P/Esc)">⏸️</button>
+      </div>
+    </div>
+
+    <!-- 关卡切换提示 -->
+    <div id="toast-banner">第 1 关：Token 算力新手村</div>
+
+    <!-- 全局悬浮水印 -->
+    <div id="watermark-badge">@hchunchun4</div>
+
+    <!-- 移动端虚拟按键 -->
+    <div id="touch-controls">
+      <div class="touch-cluster">
+        <button class="touch-btn" id="touch-left" aria-label="向左">◀</button>
+        <button class="touch-btn" id="touch-right" aria-label="向右">▶</button>
+      </div>
+      <div class="touch-cluster">
+        <button class="touch-btn skill-btn" id="touch-skill" aria-label="冲刺技能">⚡<span class="sub">技能</span></button>
+        <button class="touch-btn jump-btn" id="touch-jump" aria-label="跳跃">▲<span class="sub">二段跳</span></button>
+      </div>
+    </div>
+
+    <!-- 开始界面 -->
+    <div id="screen-start" class="overlay active">
+      <div class="modal-card">
+        <h1 class="game-title">🚀 大模型闯关大乱斗</h1>
+        <p class="subtitle">选出你的本命 AI 大头娃娃，狂吃 Token、暴踩 Bug 怪、躲避 429 限流墙，冲向 AGI 之门！</p>
+
+        <div id="char-grid" class="char-grid"></div>
+
+        <div class="controls-hint">
+          <span>移动：<span class="kbd">A</span><span class="kbd">D</span> / <span class="kbd">←</span><span class="kbd">→</span></span>
+          <span>二段跳：<span class="kbd">W</span> / <span class="kbd">空格</span> / <span class="kbd">↑</span></span>
+          <span>冲刺绝招：<span class="kbd">J</span> / <span class="kbd">K</span> / <span class="kbd">Shift</span></span>
+          <span>踩踏 Bug 怪或冲刺击飞！</span>
+        </div>
+
+        <div class="btn-row">
+          <button id="btn-start-game" class="cartoon-btn">🔥 立即出战 (3关挑战)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 暂停弹窗 -->
+    <div id="screen-pause" class="overlay">
+      <div class="modal-card compact">
+        <h2 class="game-title" style="font-size:30px;">⏸️ 算力暂停中</h2>
+        <p class="subtitle">喝口咖啡，模型正在后台思考人生...</p>
+        <div class="btn-row">
+          <button id="btn-resume" class="cartoon-btn">▶ 继续闯关</button>
+          <button id="btn-pause-restart" class="cartoon-btn secondary">🔄 重开本关</button>
+          <button id="btn-pause-home" class="cartoon-btn danger">🏠 更换角色</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 关卡结算弹窗 -->
+    <div id="screen-level-clear" class="overlay">
+      <div class="modal-card compact">
+        <h2 class="game-title" style="font-size:30px;">🎉 突破本关 AGI 之门！</h2>
+        <p id="clear-subtitle" class="subtitle">模型参数暴涨，准备进入下一阶段训练！</p>
+        <div class="stat-grid">
+          <div class="stat-box"><div class="stat-label">当前总分</div><div id="clear-score" class="stat-value">0</div></div>
+          <div class="stat-box"><div class="stat-label">本关 Token</div><div id="clear-tokens" class="stat-value">0</div></div>
+          <div class="stat-box"><div class="stat-label">修复 Bug 数</div><div id="clear-bugs" class="stat-value">0</div></div>
+          <div class="stat-box"><div class="stat-label">最高连击</div><div id="clear-combo" class="stat-value">x0</div></div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-next-level" class="cartoon-btn">⚡ 进入下一关</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 失败弹窗 -->
+    <div id="screen-gameover" class="overlay">
+      <div class="modal-card compact">
+        <h2 class="game-title" style="font-size:30px;">💥 算力耗尽 (OOM!)</h2>
+        <p id="gameover-reason" class="subtitle">被 Bug 和 429 限流联手击败了，再来一把！</p>
+        <div class="stat-grid">
+          <div class="stat-box"><div class="stat-label">本局得分</div><div id="fail-score" class="stat-value">0</div></div>
+          <div class="stat-box"><div class="stat-label">修复 Bug 数</div><div id="fail-bugs" class="stat-value">0</div></div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-retry" class="cartoon-btn">🔥 重试本关</button>
+          <button id="btn-fail-home" class="cartoon-btn secondary">🏠 换个模型</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 最终大通关弹窗 -->
+    <div id="screen-victory" class="overlay">
+      <div class="modal-card compact">
+        <h2 class="game-title" style="font-size:32px;">👑 恭喜实现真 · AGI！</h2>
+        <p id="victory-subtitle" class="subtitle">你率领大模型征服了全部 3 大算力禁区！</p>
+        <div class="stat-grid">
+          <div class="stat-box"><div class="stat-label">最终总分</div><div id="vic-score" class="stat-value">0</div></div>
+          <div class="stat-box"><div class="stat-label">累计 Token</div><div id="vic-tokens" class="stat-value">0</div></div>
+          <div class="stat-box"><div class="stat-label">累计修复 Bug</div><div id="vic-bugs" class="stat-value">0</div></div>
+          <div class="stat-box"><div class="stat-label">巅峰连击</div><div id="vic-combo" class="stat-value">x0</div></div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-play-again" class="cartoon-btn">🎉 再来一轮</button>
+          <button id="btn-vic-home" class="cartoon-btn secondary">🤖 切换角色</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    /* =====================================================================
+       1. 自定义 Logo 替换接口 (预留给外部平台按角色 ID 替换官方/自定义图片)
+       用法示例：window.LLMBrawlLogoAPI.setLogo('gemini', 'https://.../logo.png')
+    ===================================================================== */
+    const customLogos = new Map();
+    window.LLMBrawlLogoAPI = {
+      setLogo(charId, imageUrl) {
+        try {
+          const img = new Image();
+          img.crossOrigin = "anonymous";
+          img.onload = () => {
+            customLogos.set(charId, img);
+            renderCharGrid();
+          };
+          img.src = imageUrl;
+        } catch (err) {
+          console.warn("Logo 加载失败:", err);
+        }
+      },
+      clearLogo(charId) {
+        customLogos.delete(charId);
+        renderCharGrid();
+      }
+    };
+
+    /* =====================================================================
+       2. 主流大模型角色配置表（10 个可选大头角色 + 2 个办公 NPC 助威角色）
+    ===================================================================== */
+    const CHARACTERS = [
+      {
+        id: "grok",
+        name: "Grok / X",
+        abbr: "X",
+        bodyColor: "#18181b",
+        bodyShade: "#09090b",
+        accent: "#f8fafc",
+        capsuleBg: ["#09090b", "#27272a"],
+        capsuleText: "#ffffff",
+        shape: "xslash",
+        skillName: "X 极速劈斩",
+        skillColor: "#ffffff",
+        playable: true,
+        cheer: "实时冲浪！冲！"
+      },
+      {
+        id: "gemini",
+        name: "Google Gemini",
+        abbr: "G",
+        bodyColor: "#4f46e5",
+        bodyShade: "#312e81",
+        accent: "#38bdf8",
+        capsuleBg: ["#2563eb", "#9333ea"],
+        capsuleText: "#ffffff",
+        shape: "sparkle",
+        skillName: "多模态星爆",
+        skillColor: "#a855f7",
+        playable: true,
+        cheer: "多模态全开！"
+      },
+      {
+        id: "chatgpt",
+        name: "OpenAI ChatGPT",
+        abbr: "OAI",
+        bodyColor: "#10a37f",
+        bodyShade: "#047857",
+        accent: "#6ee7b7",
+        capsuleBg: ["#10a37f", "#059669"],
+        capsuleText: "#ffffff",
+        shape: "hex",
+        skillName: "绿光涡轮冲",
+        skillColor: "#34d399",
+        playable: true,
+        cheer: "深度思考中..."
+      },
+      {
+        id: "claude",
+        name: "Anthropic Claude",
+        abbr: "C",
+        bodyColor: "#d97757",
+        bodyShade: "#9a3412",
+        accent: "#fed7aa",
+        capsuleBg: ["#ea580c", "#b45309"],
+        capsuleText: "#fff7ed",
+        shape: "sunburst",
+        skillName: "温暖烈阳波",
+        skillColor: "#fb923c",
+        playable: true,
+        cheer: "优雅且丝滑！"
+      },
+      {
+        id: "claudecode",
+        name: "Claude Code",
+        abbr: "CC",
+        bodyColor: "#1e1e2e",
+        bodyShade: "#11111b",
+        accent: "#4ade80",
+        capsuleBg: ["#0f172a", "#1e293b"],
+        capsuleText: "#4ade80",
+        shape: "terminal",
+        skillName: "终端清Bug斩",
+        skillColor: "#4ade80",
+        playable: true,
+        cheer: ">_ git push -f!"
+      },
+      {
+        id: "doubao",
+        name: "字节豆包",
+        abbr: "DB",
+        bodyColor: "#2563eb",
+        bodyShade: "#1d4ed8",
+        accent: "#ffffff",
+        capsuleBg: ["#3b82f6", "#1d4ed8"],
+        capsuleText: "#ffffff",
+        shape: "bean",
+        skillName: "超弹豆豆波",
+        skillColor: "#60a5fa",
+        playable: true,
+        cheer: "豆包来帮忙啦！"
+      },
+      {
+        id: "qwen",
+        name: "通义千问",
+        abbr: "QW",
+        bodyColor: "#7c3aed",
+        bodyShade: "#5b21b6",
+        accent: "#e9d5ff",
+        capsuleBg: ["#8b5cf6", "#6d28d9"],
+        capsuleText: "#ffffff",
+        shape: "prism",
+        skillName: "千问紫电冲",
+        skillColor: "#c084fc",
+        playable: true,
+        cheer: "开源全家桶！"
+      },
+      {
+        id: "kimi",
+        name: "Kimi",
+        abbr: "KM",
+        bodyColor: "#18181b",
+        bodyShade: "#09090b",
+        accent: "#f59e0b",
+        capsuleBg: ["#18181b", "#451a03"],
+        capsuleText: "#fbbf24",
+        shape: "moon",
+        skillName: "超长上下文斩",
+        skillColor: "#fbbf24",
+        playable: true,
+        cheer: "200万字秒读！"
+      },
+      {
+        id: "wenxin",
+        name: "文心一言",
+        abbr: "WX",
+        bodyColor: "#1d4ed8",
+        bodyShade: "#1e3a8a",
+        accent: "#38bdf8",
+        capsuleBg: ["#2563eb", "#0284c7"],
+        capsuleText: "#ffffff",
+        shape: "ring",
+        skillName: "文心飞桨冲",
+        skillColor: "#38bdf8",
+        playable: true,
+        cheer: "妙笔生花冲！"
+      },
+      {
+        id: "zhipu",
+        name: "智谱清言",
+        abbr: "ZP",
+        bodyColor: "#0d9488",
+        bodyShade: "#115e59",
+        accent: "#5eead4",
+        capsuleBg: ["#0284c7", "#10b981"],
+        capsuleText: "#ffffff",
+        shape: "lattice",
+        skillName: "GLM 青光闪",
+        skillColor: "#2dd4bf",
+        playable: true,
+        cheer: "清言加速中！"
+      },
+      // 办公助威 NPC 角色
+      {
+        id: "qwen_office",
+        name: "千问办公",
+        abbr: "QW办",
+        bodyColor: "#9333ea",
+        bodyShade: "#581c87",
+        accent: "#fde047",
+        capsuleBg: ["#9333ea", "#6b21a8"],
+        capsuleText: "#fef08a",
+        shape: "briefcase",
+        skillName: "PPT 秒生成",
+        skillColor: "#fde047",
+        playable: false,
+        cheer: "PPT已生成！送你Token！"
+      },
+      {
+        id: "doubao_office",
+        name: "豆包办公",
+        abbr: "DB办",
+        bodyColor: "#0284c7",
+        bodyShade: "#075985",
+        accent: "#ffffff",
+        capsuleBg: ["#0ea5e9", "#2563eb"],
+        capsuleText: "#ffffff",
+        shape: "doc",
+        skillName: "会议纪要加速",
+        skillColor: "#7dd3fc",
+        playable: false,
+        cheer: "会议纪要搞定！快冲AGI门！"
+      }
+    ];
+
+    /* =====================================================================
+       3. Web Audio API 复古卡通音效合成器（无外部音频文件，支持静音）
+    ===================================================================== */
+    class SoundFX {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === "suspended") {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+      }
+
+      playTone(freqStart, freqEnd, duration, type = "square", gainVal = 0.14, delay = 0) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        try {
+          const now = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freqStart, now);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(gainVal, now + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (e) {}
+      }
+
+      jump(isDouble = false) {
+        if (isDouble) {
+          this.playTone(360, 820, 0.14, "triangle", 0.18);
+          this.playTone(540, 1080, 0.11, "sine", 0.12, 0.03);
+        } else {
+          this.playTone(220, 560, 0.14, "triangle", 0.18);
+        }
+      }
+
+      land() {
+        this.playTone(130, 55, 0.07, "sine", 0.14);
+      }
+
+      token(combo = 1) {
+        const pitchBoost = Math.min(combo * 35, 420);
+        this.playTone(620 + pitchBoost, 960 + pitchBoost, 0.09, "sine", 0.14);
+        this.playTone(940 + pitchBoost, 1380 + pitchBoost, 0.11, "triangle", 0.11, 0.045);
+      }
+
+      skill() {
+        this.playTone(680, 180, 0.18, "sawtooth", 0.15);
+        this.playTone(260, 920, 0.16, "triangle", 0.14, 0.02);
+      }
+
+      stomp() {
+        this.playTone(190, 480, 0.11, "square", 0.15);
+        this.playTone(460, 760, 0.12, "triangle", 0.14, 0.05);
+      }
+
+      bouncePad() {
+        this.playTone(180, 980, 0.24, "sine", 0.2);
+        this.playTone(280, 1180, 0.18, "triangle", 0.12, 0.04);
+      }
+
+      hurt() {
+        this.playTone(260, 75, 0.24, "sawtooth", 0.2);
+        this.playTone(180, 55, 0.28, "square", 0.14, 0.05);
+      }
+
+      heal() {
+        this.playTone(440, 660, 0.1, "sine", 0.14);
+        this.playTone(660, 880, 0.12, "sine", 0.14, 0.08);
+        this.playTone(880, 1175, 0.18, "triangle", 0.14, 0.16);
+      }
+
+      levelClear() {
+        const notes = [523, 659, 784, 1046];
+        notes.forEach((n, i) => {
+          this.playTone(n, n * 1.03, 0.18, "triangle", 0.16, i * 0.09);
+        });
+      }
+
+      gameOver() {
+        const notes = [360, 320, 270, 180];
+        notes.forEach((n, i) => {
+          this.playTone(n, n * 0.9, 0.2, "sawtooth", 0.14, i * 0.13);
+        });
+      }
+    }
+
+    const sfx = new SoundFX();
+
+    /* =====================================================================
+       4. 屏幕抖动系统（支持位移 + 轻微旋转 + 能量衰减）
+    ===================================================================== */
+    class ScreenShake {
+      constructor() {
+        this.trauma = 0;
+        this.offsetX = 0;
+        this.offsetY = 0;
+        this.angle = 0;
+      }
+
+      add(amount) {
+        this.trauma = Math.min(1, this.trauma + amount);
+      }
+
+      update(dt) {
+        if (this.trauma > 0) {
+          this.trauma = Math.max(0, this.trauma - dt * 2.2);
+          const shake = this.trauma * this.trauma;
+          this.offsetX = (Math.random() * 2 - 1) * 24 * shake;
+          this.offsetY = (Math.random() * 2 - 1) * 18 * shake;
+          this.angle = (Math.random() * 2 - 1) * 0.025 * shake;
+        } else {
+          this.offsetX = 0;
+          this.offsetY = 0;
+          this.angle = 0;
+        }
+      }
+    }
+
+    /* =====================================================================
+       5. 粒子系统 + 能量残影 + 飘字系统
+    ===================================================================== */
+    class EffectsManager {
+      constructor() {
+        this.particles = [];
+        this.texts = [];
+        this.afterimages = [];
+        this.shockwaves = [];
+      }
+
+      clear() {
+        this.particles = [];
+        this.texts = [];
+        this.afterimages = [];
+        this.shockwaves = [];
+      }
+
+      burst(x, y, color, count = 14, speed = 260, shape = "circle") {
+        const codeGlyphs = ["0", "1", "{}", "AI", "⚡", "★"];
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = speed * (0.35 + Math.random() * 0.85);
+          this.particles.push({
+            x,
+            y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 60,
+            size: 4 + Math.random() * 6,
+            color: Array.isArray(color) ? color[i % color.length] : color,
+            life: 0.35 + Math.random() * 0.45,
+            maxLife: 0.8,
+            gravity: shape === "confetti" ? 320 : 620,
+            shape,
+            glyph: codeGlyphs[i % codeGlyphs.length],
+            rot: Math.random() * Math.PI * 2,
+            vrot: (Math.random() - 0.5) * 12
+          });
+        }
+      }
+
+      dust(x, y, count = 6) {
+        for (let i = 0; i < count; i++) {
+          this.particles.push({
+            x: x + (Math.random() - 0.5) * 20,
+            y,
+            vx: (Math.random() - 0.5) * 110,
+            vy: -20 - Math.random() * 65,
+            size: 5 + Math.random() * 5,
+            color: "rgba(226,232,240,0.8)",
+            life: 0.25 + Math.random() * 0.2,
+            maxLife: 0.45,
+            gravity: -40,
+            shape: "circle",
+            rot: 0,
+            vrot: 0
+          });
+        }
+      }
+
+      shockwave(x, y, color, maxR = 90) {
+        this.shockwaves.push({ x, y, r: 10, maxR, color, life: 0.32, maxLife: 0.32 });
+      }
+
+      addAfterimage(x, y, charDef, facing, scaleX, scaleY) {
+        this.afterimages.push({
+          x, y, charDef, facing, scaleX, scaleY,
+          life: 0.2, maxLife: 0.2
+        });
+      }
+
+      floatText(x, y, text, color = "#facc15", size = 20) {
+        this.texts.push({
+          x,
+          y,
+          vy: -85,
+          text,
+          color,
+          size,
+          life: 0.95,
+          maxLife: 0.95,
+          scale: 1.5
+        });
+      }
+
+      update(dt) {
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const p = this.particles[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            this.particles.splice(i, 1);
+            continue;
+          }
+          p.vy += p.gravity * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.rot += p.vrot * dt;
+        }
+
+        for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+          const s = this.shockwaves[i];
+          s.life -= dt;
+          if (s.life <= 0) {
+            this.shockwaves.splice(i, 1);
+            continue;
+          }
+          const t = 1 - s.life / s.maxLife;
+          s.r = 12 + (s.maxR - 12) * (1 - Math.pow(1 - t, 3));
+        }
+
+        for (let i = this.afterimages.length - 1; i >= 0; i--) {
+          const a = this.afterimages[i];
+          a.life -= dt;
+          if (a.life <= 0) this.afterimages.splice(i, 1);
+        }
+
+        for (let i = this.texts.length - 1; i >= 0; i--) {
+          const t = this.texts[i];
+          t.life -= dt;
+          if (t.life <= 0) {
+            this.texts.splice(i, 1);
+            continue;
+          }
+          t.y += t.vy * dt;
+          t.vy *= 0.94;
+          t.scale += (1 - t.scale) * Math.min(1, dt * 14);
+        }
+      }
+
+      draw(ctx) {
+        // 残影
+        for (const a of this.afterimages) {
+          ctx.save();
+          ctx.globalAlpha = (a.life / a.maxLife) * 0.45;
+          ctx.translate(a.x, a.y);
+          ctx.scale(a.scaleX * a.facing, a.scaleY);
+          ctx.fillStyle = a.charDef.skillColor;
+          ctx.beginPath();
+          ctx.arc(0, -24, 22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 冲击波
+        for (const s of this.shockwaves) {
+          ctx.save();
+          ctx.globalAlpha = s.life / s.maxLife;
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = 5 * (s.life / s.maxLife);
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 粒子
+        for (const p of this.particles) {
+          const alpha = Math.max(0, Math.min(1, p.life / (p.maxLife * 0.6)));
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+
+          if (p.shape === "code") {
+            ctx.font = `900 ${Math.round(p.size * 2.1)}px monospace`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(p.glyph, 0, 0);
+          } else if (p.shape === "confetti") {
+            ctx.fillRect(-p.size, -p.size * 0.5, p.size * 2, p.size);
+          } else if (p.shape === "star") {
+            drawMiniStar(ctx, 0, 0, p.size * 1.2);
+          } else {
+            ctx.beginPath();
+            ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // 飘字
+        for (const t of this.texts) {
+          const alpha = Math.min(1, (t.life / t.maxLife) * 1.6);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(t.x, t.y);
+          ctx.scale(t.scale, t.scale);
+          ctx.font = `900 ${t.size}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = "#0f172a";
+          ctx.strokeText(t.text, 0, 0);
+          ctx.fillStyle = t.color;
+          ctx.fillText(t.text, 0, 0);
+          ctx.restore();
+        }
+      }
+    }
+
+    /* =====================================================================
+       6. 自绘矢量几何图形 + 大模型头顶胶囊 + 夸张大头娃娃渲染器
+    ===================================================================== */
+    function drawRoundRect(ctx, x, y, w, h, r) {
+      const rr = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rr);
+      ctx.arcTo(x + w, y + h, x, y + h, rr);
+      ctx.arcTo(x, y + h, x, y, rr);
+      ctx.arcTo(x, y, x + w, y, rr);
+      ctx.closePath();
+    }
+
+    function drawMiniStar(ctx, x, y, r) {
+      ctx.beginPath();
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        const ax = x + Math.cos(a) * r;
+        const ay = y + Math.sin(a) * r;
+        const nextA = a + Math.PI / 4;
+        const bx = x + Math.cos(nextA) * r * 0.32;
+        const by = y + Math.sin(nextA) * r * 0.32;
+        if (i === 0) ctx.moveTo(ax, ay);
+        else ctx.lineTo(ax, ay);
+        ctx.lineTo(bx, by);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 绘制各品牌简化几何图标（避免版权图片）
+    function drawBrandGlyph(ctx, shape, x, y, r, color) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.lineCap = "round";
+
+      switch (shape) {
+        case "xslash":
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.7, -r * 0.7);
+          ctx.lineTo(r * 0.7, r * 0.7);
+          ctx.moveTo(r * 0.7, -r * 0.7);
+          ctx.lineTo(-r * 0.7, r * 0.7);
+          ctx.stroke();
+          break;
+        case "sparkle":
+          drawMiniStar(ctx, 0, 0, r * 1.1);
+          break;
+        case "hex":
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const a = (i * Math.PI) / 3;
+            const px = Math.cos(a) * r * 0.85;
+            const py = Math.sin(a) * r * 0.85;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        case "sunburst":
+          for (let i = 0; i < 6; i++) {
+            const a = (i * Math.PI) / 3;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9);
+            ctx.stroke();
+          }
+          break;
+        case "terminal":
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.75, -r * 0.45);
+          ctx.lineTo(-r * 0.15, 0);
+          ctx.lineTo(-r * 0.75, r * 0.45);
+          ctx.moveTo(r * 0.05, r * 0.45);
+          ctx.lineTo(r * 0.75, r * 0.45);
+          ctx.stroke();
+          break;
+        case "bean":
+          ctx.beginPath();
+          ctx.arc(-r * 0.25, 0, r * 0.55, 0, Math.PI * 2);
+          ctx.arc(r * 0.35, -r * 0.1, r * 0.35, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        case "prism":
+          ctx.beginPath();
+          ctx.moveTo(0, -r * 0.95);
+          ctx.lineTo(r * 0.85, 0);
+          ctx.lineTo(0, r * 0.95);
+          ctx.lineTo(-r * 0.85, 0);
+          ctx.closePath();
+          ctx.fill();
+          break;
+        case "moon":
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.85, 0.3, Math.PI * 1.75);
+          ctx.lineTo(0, 0);
+          ctx.closePath();
+          ctx.fill();
+          break;
+        case "ring":
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.8, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        case "lattice":
+          ctx.strokeRect(-r * 0.65, -r * 0.65, r * 1.3, r * 1.3);
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.65, 0);
+          ctx.lineTo(r * 0.65, 0);
+          ctx.moveTo(0, -r * 0.65);
+          ctx.lineTo(0, r * 0.65);
+          ctx.stroke();
+          break;
+        case "briefcase":
+          ctx.fillRect(-r * 0.75, -r * 0.4, r * 1.5, r * 1.0);
+          ctx.strokeRect(-r * 0.35, -r * 0.75, r * 0.7, r * 0.35);
+          break;
+        case "doc":
+          ctx.fillRect(-r * 0.55, -r * 0.75, r * 1.1, r * 1.5);
+          break;
+      }
+      ctx.restore();
+    }
+
+    // 绘制头顶“大模型图标胶囊”
+    function drawModelCapsule(ctx, charDef, x, y, scale = 1) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+
+      const customImg = customLogos.get(charDef.id);
+      const labelLen = charDef.abbr.length;
+      const w = Math.max(46, 28 + labelLen * 11);
+      const h = 22;
+
+      // 发光底座
+      const grad = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+      grad.addColorStop(0, charDef.capsuleBg[0]);
+      grad.addColorStop(1, charDef.capsuleBg[1]);
+
+      // 胶囊小尖角
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.moveTo(-5, h / 2 - 1);
+      ctx.lineTo(5, h / 2 - 1);
+      ctx.lineTo(0, h / 2 + 6);
+      ctx.closePath();
+      ctx.fill();
+
+      // 胶囊主体
+      drawRoundRect(ctx, -w / 2, -h / 2, w, h, 11);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+
+      // 内部图标（支持替换自定义图片）
+      if (customImg) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(-w / 2 + 12, 0, 7.5, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(customImg, -w / 2 + 4.5, -7.5, 15, 15);
+        ctx.restore();
+      } else {
+        drawBrandGlyph(ctx, charDef.shape, -w / 2 + 12, 0, 6.2, charDef.capsuleText);
+      }
+
+      // 文字缩写
+      ctx.fillStyle = charDef.capsuleText;
+      ctx.font = `900 ${labelLen >= 3 ? 10 : 12}px "Segoe UI", system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(charDef.abbr, 7, 0.5);
+
+      ctx.restore();
+    }
+
+    // 绘制夸张弹性大头娃娃角色
+    function drawCartoonCharacter(ctx, opts) {
+      const {
+        x, y, charDef,
+        facing = 1,
+        scaleX = 1,
+        scaleY = 1,
+        walkPhase = 0,
+        vx = 0,
+        vy = 0,
+        mood = "normal", // normal, happy, dash, hurt, jump, victory
+        capsuleOffsetY = 0,
+        time = 0,
+        showCapsule = true,
+        invulnFlash = false
+      } = opts;
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      if (invulnFlash && Math.floor(time * 22) % 2 === 0) {
+        ctx.globalAlpha = 0.45;
+      }
+
+      // 脚下阴影
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.beginPath();
+      ctx.ellipse(0, 1, 18 * scaleX, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 应用挤压拉伸变形（以脚底为锚点）
+      ctx.save();
+      ctx.scale(scaleX, scaleY);
+
+      const isMoving = Math.abs(vx) > 20;
+      const runSwing = isMoving ? Math.sin(walkPhase * 15) : 0;
+      const danceHop = mood === "victory" ? Math.abs(Math.sin(time * 12)) * 8 : 0;
+      ctx.translate(0, -danceHop);
+
+      // 小短腿（跑动时像发条一样疯狂摆动）
+      const leftLegY = -4 + Math.max(0, runSwing) * 6;
+      const rightLegY = -4 + Math.max(0, -runSwing) * 6;
+      const leftLegX = -8 + runSwing * 8;
+      const rightLegX = 8 - runSwing * 8;
+
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#0f172a";
+      ctx.fillStyle = charDef.bodyShade;
+
+      // 左脚
+      ctx.beginPath();
+      ctx.ellipse(leftLegX, leftLegY, 7, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 右脚
+      ctx.beginPath();
+      ctx.ellipse(rightLegX, rightLegY, 7, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 迷你身体（大头娃娃比例：小肚子 + 超大头）
+      drawRoundRect(ctx, -12, -23, 24, 18, 9);
+      ctx.fillStyle = charDef.bodyShade;
+      ctx.fill();
+      ctx.stroke();
+
+      // 身体胸口高光徽章
+      ctx.fillStyle = charDef.accent;
+      ctx.beginPath();
+      ctx.arc(0, -14, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 浮空小圆手
+      const armWave = mood === "victory"
+        ? -14 - Math.sin(time * 16) * 10
+        : (mood === "dash" ? -2 : Math.sin(walkPhase * 15) * 6);
+      ctx.fillStyle = charDef.accent;
+      // 后手
+      ctx.beginPath();
+      ctx.arc(-15 * facing, -15 + armWave * 0.5, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // 前手
+      ctx.beginPath();
+      ctx.arc(16 * facing, -15 - armWave * 0.6, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 超大卡通脑袋（夸张比例！）
+      const headY = -36 + Math.sin(time * 7) * (isMoving ? 1.5 : 0.8);
+      const headR = 21;
+
+      // 冲刺光环
+      if (mood === "dash") {
+        ctx.save();
+        ctx.strokeStyle = charDef.skillColor;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, headY, headR + 5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 头主体
+      const headGrad = ctx.createRadialGradient(-7, headY - 8, 3, 0, headY, headR + 3);
+      headGrad.addColorStop(0, charDef.bodyColor);
+      headGrad.addColorStop(1, charDef.bodyShade);
+      ctx.fillStyle = headGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, headY, headR * 1.08, headR * 0.96, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = "#0f172a";
+      ctx.stroke();
+
+      // 头顶卡通高光反光条
+      ctx.fillStyle = "rgba(255,255,255,0.28)";
+      ctx.beginPath();
+      ctx.ellipse(-7, headY - 11, 7, 3.5, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 可爱呆毛 / 天线（随速度弯曲）
+      ctx.beginPath();
+      ctx.moveTo(0, headY - headR + 2);
+      ctx.quadraticCurveTo(-vx * 0.025, headY - headR - 10, -vx * 0.04 + facing * 3, headY - headR - 12);
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = charDef.accent;
+      ctx.beginPath();
+      ctx.arc(-vx * 0.04 + facing * 3, headY - headR - 12, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 腮红
+      ctx.fillStyle = "rgba(251, 113, 133, 0.45)";
+      ctx.beginPath();
+      ctx.ellipse(facing * 4 - 11, headY + 5, 4.2, 2.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(facing * 4 + 11, headY + 5, 4.2, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 夸张动态眼睛（随方向与速度移动）
+      const lookX = Math.max(-4, Math.min(4, vx * 0.012 + facing * 2.2));
+      const lookY = Math.max(-3.5, Math.min(3.5, vy * 0.005));
+      const eyeCenterX = facing * 3.5;
+      const eyeY = headY - 2;
+
+      if (mood === "hurt") {
+        // 受击 X X 眼
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 3;
+        [-7, 7].forEach(ex => {
+          ctx.beginPath();
+          ctx.moveTo(eyeCenterX + ex - 4, eyeY - 4);
+          ctx.lineTo(eyeCenterX + ex + 4, eyeY + 4);
+          ctx.moveTo(eyeCenterX + ex + 4, eyeY - 4);
+          ctx.lineTo(eyeCenterX + ex - 4, eyeY + 4);
+          ctx.stroke();
+        });
+      } else if (mood === "victory" || mood === "happy") {
+        // 开心 ^ ^ 弯弯眼
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 3.2;
+        [-7, 7].forEach(ex => {
+          ctx.beginPath();
+          ctx.arc(eyeCenterX + ex, eyeY + 2, 5, Math.PI * 1.15, Math.PI * 1.85);
+          ctx.stroke();
+        });
+      } else {
+        // 大白眼仁 + 追踪瞳孔
+        [-7.5, 7.5].forEach(ex => {
+          ctx.fillStyle = "#ffffff";
+          ctx.strokeStyle = "#0f172a";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.ellipse(eyeCenterX + ex, eyeY, 6, mood === "jump" ? 7.2 : 6.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // 瞳孔
+          ctx.fillStyle = mood === "dash" ? charDef.skillColor : "#0f172a";
+          ctx.beginPath();
+          ctx.arc(eyeCenterX + ex + lookX * 0.55, eyeY + lookY * 0.6, mood === "dash" ? 3.5 : 3.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 眼神高光
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(eyeCenterX + ex + lookX * 0.55 - 1.2, eyeY + lookY * 0.6 - 1.3, 1.3, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // 冲刺愤怒帅气眉毛
+        if (mood === "dash") {
+          ctx.strokeStyle = "#facc15";
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          ctx.moveTo(eyeCenterX - 13, eyeY - 7);
+          ctx.lineTo(eyeCenterX - 3, eyeY - 3);
+          ctx.moveTo(eyeCenterX + 13, eyeY - 7);
+          ctx.lineTo(eyeCenterX + 3, eyeY - 3);
+          ctx.stroke();
+        }
+      }
+
+      // 动态夸张嘴巴
+      const mouthX = eyeCenterX;
+      const mouthY = headY + 8;
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 2.4;
+      if (mood === "hurt") {
+        ctx.fillStyle = "#f43f5e";
+        ctx.beginPath();
+        ctx.arc(mouthX, mouthY + 2, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (mood === "victory" || mood === "happy") {
+        ctx.fillStyle = "#fb7185";
+        ctx.beginPath();
+        ctx.arc(mouthX, mouthY - 1, 6.5, 0, Math.PI);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (mood === "jump" || vy < -220 || vy > 380) {
+        ctx.fillStyle = "#fb7185";
+        ctx.beginPath();
+        ctx.ellipse(mouthX, mouthY + 1, 4, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (mood === "dash") {
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(mouthX - 7, mouthY - 2, 14, 6, 3) : ctx.rect(mouthX - 7, mouthY - 2, 14, 6);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(mouthX, mouthY - 1, 4.5, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+      }
+
+      ctx.restore(); // 结束挤压拉伸变换
+
+      // 头顶“大模型图标胶囊”（独立漂浮，不被挤压变形影响清晰度）
+      if (showCapsule) {
+        const capY = -74 - danceHop + capsuleOffsetY + Math.sin(time * 5) * 2.5;
+        drawModelCapsule(ctx, charDef, 0, capY, 1);
+      }
+
+      ctx.restore();
+    }
+
+    /* =====================================================================
+       7. 3 个递增难度关卡数据生成器（保证每个跳跃100%可达且爽快）
+    ===================================================================== */
+    function buildLevel(levelIndex) {
+      const groundY = 500;
+      const themes = [
+        {
+          name: "第 1 关：Token 算力新手村",
+          skyTop: "#0f172a",
+          skyMid: "#1e1b4b",
+          skyBot: "#312e81",
+          gridColor: "rgba(56, 189, 248, 0.14)",
+          platTop: "#38bdf8",
+          platBody: "#1e293b",
+          neon: "#38bdf8",
+          codeSnippets: ["token++", "prompt()", "@hchunchun4", "LLM.run()", "{ ai: true }", "GPU 100%"]
+        },
+        {
+          name: "第 2 关：上下文霓虹迷城",
+          skyTop: "#140829",
+          skyMid: "#3b0764",
+          skyBot: "#4c1d95",
+          gridColor: "rgba(232, 121, 249, 0.15)",
+          platTop: "#e879f9",
+          platBody: "#2e1065",
+          neon: "#f472b6",
+          codeSnippets: ["429 LIMIT", "ctx: 128K", "@hchunchun4", "attention()", "softmax()", "hallucinate?"]
+        },
+        {
+          name: "第 3 关：AGI 终极云端乱斗",
+          skyTop: "#1c0a1a",
+          skyMid: "#450a0a",
+          skyBot: "#7c2d12",
+          gridColor: "rgba(250, 204, 21, 0.16)",
+          platTop: "#facc15",
+          platBody: "#291511",
+          neon: "#fb923c",
+          codeSnippets: ["AGI_GATE", "weight=∞", "@hchunchun4", "RLHF++", "SUPER_AI", "ZERO_BUG"]
+        }
+      ];
+
+      const theme = themes[levelIndex];
+      const platforms = [];
+      const movingPlatforms = [];
+      const bouncePads = [];
+      const tokens = [];
+      const hearts = [];
+      const enemies = [];
+      const fogs = [];
+      const rateWalls = [];
+      const npcs = [];
+
+      const addTokenArc = (cx, cy, count, spacing = 36, arcH = 35) => {
+        for (let i = 0; i < count; i++) {
+          const t = count === 1 ? 0.5 : i / (count - 1);
+          const x = cx + (i - (count - 1) / 2) * spacing;
+          const y = cy - Math.sin(t * Math.PI) * arcH;
+          tokens.push({ x, y, collected: false, bob: i * 0.6 });
+        }
+      };
+
+      const addTokenLine = (x1, y, count, spacing = 38) => {
+        for (let i = 0; i < count; i++) {
+          tokens.push({ x: x1 + i * spacing, y, collected: false, bob: i * 0.5 });
+        }
+      };
+
+      let gateX = 3200;
+
+      if (levelIndex === 0) {
+        // ==================== 第 1 关：爽快教学 + 节奏递增 ====================
+        gateX = 3150;
+        platforms.push(
+          { x: -120, y: groundY, w: 680, h: 160 },
+          { x: 650, y: groundY, w: 460, h: 160 },
+          { x: 1210, y: groundY - 40, w: 440, h: 200 },
+          { x: 1760, y: groundY, w: 520, h: 160 },
+          { x: 2390, y: groundY - 20, w: 980, h: 180 },
+
+          // 高空奖励平台
+          { x: 340, y: 390, w: 150, h: 26 },
+          { x: 820, y: 365, w: 170, h: 26 },
+          { x: 1380, y: 325, w: 160, h: 26 },
+          { x: 1920, y: 370, w: 170, h: 26 },
+          { x: 2560, y: 345, w: 180, h: 26 }
+        );
+
+        bouncePads.push(
+          { x: 1030, y: groundY - 16, w: 54, h: 16, power: -930, compress: 0 },
+          { x: 2450, y: groundY - 36, w: 54, h: 16, power: -900, compress: 0 }
+        );
+
+        // 收集 Token
+        addTokenLine(200, groundY - 45, 4);
+        addTokenArc(415, 345, 4, 34, 24);
+        addTokenArc(605, 420, 3, 36, 35);
+        addTokenLine(845, 325, 4);
+        addTokenArc(1155, 340, 4, 34, 42);
+        addTokenLine(1400, 285, 4);
+        addTokenLine(1840, groundY - 45, 5);
+        addTokenArc(2005, 325, 4, 36, 30);
+        addTokenArc(2650, 295, 5, 34, 32);
+        addTokenLine(2820, groundY - 65, 5);
+
+        // Bug 怪
+        enemies.push(
+          { type: "crawler", x: 760, y: groundY - 22, minX: 675, maxX: 990, vx: 95, hp: 1, maxHp: 1, alive: true, hitFlash: 0, phase: 0 },
+          { type: "crawler", x: 1350, y: groundY - 62, minX: 1235, maxX: 1615, vx: 115, hp: 1, maxHp: 1, alive: true, hitFlash: 0, phase: 1 },
+          { type: "flyer", x: 1700, y: 375, baseY: 375, minX: 1640, maxX: 1830, vx: 80, hp: 1, maxHp: 1, alive: true, hitFlash: 0, phase: 2 },
+          { type: "crawler", x: 2050, y: groundY - 22, minX: 1800, maxX: 2240, vx: 125, hp: 1, maxHp: 1, alive: true, hitFlash: 0, phase: 3 },
+          { type: "crawler", x: 2740, y: groundY - 42, minX: 2560, maxX: 2940, vx: 130, hp: 1, maxHp: 1, alive: true, hitFlash: 0, phase: 4 }
+        );
+
+        // 幻觉雾
+        fogs.push(
+          { x: 1510, y: groundY - 90, r: 44, phase: 0 },
+          { x: 2180, y: groundY - 65, r: 46, phase: 1.8 }
+        );
+
+        // 限流墙 (429)
+        rateWalls.push(
+          { x: 1940, y: groundY - 108, w: 30, h: 108, cycle: 3.4, onRatio: 0.48, offset: 0 },
+          { x: 2880, y: groundY - 128, w: 30, h: 108, cycle: 3.0, onRatio: 0.5, offset: 1.1 }
+        );
+
+        // 办公 NPC 助威与彩蛋
+        npcs.push(
+          { charId: "qwen_office", x: 420, y: 390, text: "千问办公：踩Bug或按J冲刺超爽！", gaveBonus: false },
+          { charId: "doubao_office", x: 3040, y: groundY - 20, text: "豆包办公：AGI之门就在眼前！", gaveBonus: false }
+        );
+      } else if (levelIndex === 1) {
+        // ==================== 第 2 关：霓虹迷城（移动平台 + 密集幻觉 + 精英Bug） ====================
+        gateX = 3680;
+        platforms.push(
+          { x: -120, y: groundY, w: 540, h: 160 },
+          { x: 540, y: groundY - 30, w: 380, h: 190 },
+          { x: 1270, y: groundY - 50, w: 460, h: 210 },
+          { x: 1850, y: groundY, w: 480, h: 160 },
+          { x: 2660, y: groundY - 30, w: 420, h: 190 },
+          { x: 3200, y: groundY - 40, w: 720, h: 200 },
+
+          // 空中霓虹板
+          { x: 260, y: 380, w: 140, h: 24 },
+          { x: 640, y: 335, w: 160, h: 24 },
+          { x: 1430, y: 310, w: 180, h: 24 },
+          { x: 2000, y: 350, w: 160, h: 24 },
+          { x: 2770, y: 320, w: 170, h: 24 }
+        );
+
+        movingPlatforms.push(
+          { x: 960, y: 420, w: 130, h: 24, startX: 960, startY: 420, dx: 150, dy: 0, speed: 1.5, phase: 0 },
+          { x: 2370, y: 410, w: 130, h: 24, startX: 2370, startY: 410, dx: 135, dy: -65, speed: 1.7, phase: 1.2 }
+        );
+
+        bouncePads.push(
+          { x: 850, y: groundY - 46, w: 54, h: 16, power: -930, compress: 0 },
+          { x: 2240, y: groundY - 16, w: 54, h: 16, power: -960, compress: 0 }
+        );
+
+        hearts.push({ x: 1515, y: 270, collected: false });
+
+        addTokenLine(180, groundY - 45, 4);
+        addTokenArc(330, 335, 4, 34, 24);
+        addTokenArc(720, 290, 5, 32, 32);
+        addTokenArc(1090, 345, 4, 36, 36);
+        addTokenLine(1360, groundY - 95, 5);
+        addTokenArc(2080, 305, 5, 34, 30);
+        addTokenArc(2500, 300, 4, 36, 40);
+        addTokenLine(2790, 275, 5);
+        addTokenLine(3280, groundY - 85, 6);
+
+        enemies.push(
+          { type: "crawler", x: 680, y: groundY - 52, minX: 560, maxX: 830, vx: 130, hp: 1, maxHp: 1, alive: true, hitFlash: 0, phase: 0 },
+          { type: "flyer", x: 1120, y: 330, baseY: 330, minX: 990, maxX: 1220, vx: 105, hp: 1, maxHp: 1, alive: true, hitFlash: 0, phase: 1 },
+          { type: "boss", x: 1500, y: groundY - 78, minX: 1300, maxX: 1690, vx: 110, hp: 2, maxHp: 2, alive: true, hitFlash: 0, phase: 2 },
+          { type: "crawler", x: 1980, y: groundY - 22, minX: 1875, maxX: 2200, vx: 145, hp: 1, maxHp: 1, alive: true, hitFlash: 0, phase: 3 },
+          { type: "flyer", x: 2520, y: 315, baseY: 315, minX: 2380, maxX: 2630, vx: 110, hp: 1, maxHp: 1, alive: true, hitFlash: 0, phase: 4 },
+          { type: "boss", x: 2880, y: groundY - 58, minX: 2690, maxX: 3040, vx: 125, hp: 2, maxHp: 2, alive: true, hitFlash: 0, phase: 5 },
+          { type: "crawler", x: 3360, y: groundY - 62, minX: 3220, maxX: 3530, vx: 150, hp: 1, maxHp: 1, alive: true, hitFlash: 0, phase: 6 }
+        );
+
+        fogs.push(
+          { x: 750, y: groundY - 80, r: 48, phase: 0.4 },
+          { x: 1780, y: 400, r: 46, phase: 1.5 },
+          { x: 2150, y: groundY - 70, r: 50, phase: 2.6 },
+          { x: 3000, y: groundY - 95, r: 48, phase: 0.9 }
+        );
+
+        rateWalls.push(
+          { x: 610, y: groundY - 140, w: 30, h: 110, cycle: 2.8, onRatio: 0.5, offset: 0 },
+          { x: 1630, y: groundY - 160, w: 30, h: 110, cycle: 2.6, onRatio: 0.52, offset: 0.9 },
+          { x: 2740, y: groundY - 140, w: 30, h: 110, cycle: 2.5, onRatio: 0.52, offset: 1.6 },
+          { x: 3440, y: groundY - 150, w: 30, h: 110, cycle: 2.4, onRatio: 0.52, offset: 0.4 }
+        );
+
+        npcs.push(
+          { charId: "doubao_office", x: 330, y: 380, text: "豆包办公：大号Bug怪要打2下哦！", gaveBonus: false },
+          { charId: "qwen_office", x: 3560, y: groundY - 40, text: "千问办公：再过1关就是终极AGI啦！", gaveBonus: false }
+        );
+      } else {
+        // ==================== 第 3 关：AGI 终极云端乱斗（刺激终极挑战） ====================
+        gateX = 4150;
+        platforms.push(
+          { x: -120, y: groundY, w: 480, h: 160 },
+          { x: 490, y: groundY - 40, w: 340, h: 200 },
+          { x: 1190, y: groundY - 60, w: 420, h: 220 },
+          { x: 1990, y: groundY - 20, w: 460, h: 180 },
+          { x: 2820, y: groundY - 60, w: 480, h: 220 },
+          { x: 3640, y: groundY - 40, w: 760, h: 200 },
+
+          // 云端浮空跳台
+          { x: 220, y: 370, w: 120, h: 24 },
+          { x: 600, y: 320, w: 140, h: 24 },
+          { x: 1320, y: 295, w: 150, h: 24 },
+          { x: 2140, y: 330, w: 160, h: 24 },
+          { x: 2960, y: 295, w: 170, h: 24 },
+          { x: 3750, y: 315, w: 170, h: 24 }
+        );
+
+        movingPlatforms.push(
+          { x: 870, y: 410, w: 125, h: 24, startX: 870, startY: 410, dx: 155, dy: -45, speed: 1.9, phase: 0 },
+          { x: 1660, y: 390, w: 125, h: 24, startX: 1660, startY: 390, dx: 165, dy: 30, speed: 2.0, phase: 1.5 },
+          { x: 2490, y: 400, w: 125, h: 24, startX: 2490, startY: 400, dx: 165, dy: -55, speed: 2.1, phase: 0.7 },
+          { x: 3340, y: 395, w: 125, h: 24, startX: 3340, startY: 395, dx: 145, dy: 0, speed: 2.2, phase: 2.1 }
+        );
+
+        bouncePads.push(
+          { x: 760, y: groundY - 56, w: 54, h: 16, power: -960, compress: 0 },
+          { x: 2370, y: groundY - 36, w: 54, h: 16, power: -980, compress: 0 },
+          { x: 3220, y: groundY - 76, w: 54, h: 16, power: -960, compress: 0 }
+        );
+
+        hearts.push(
+          { x: 1395, y: 255, collected: false },
+          { x: 3045, y: 255, collected: false }
+        );
+
+        addTokenLine(150, groundY - 45, 4);
+        addTokenArc(670, 275, 5, 32, 28);
+        addTokenArc(1010, 315, 5, 34, 42);
+        addTokenLine(1280, groundY - 105, 5);
+        addTokenArc(1810, 320, 4, 36, 36);
+        addTokenArc(2220, 285, 5, 34, 32);
+        addTokenArc(2650, 305, 5, 34, 40);
+        addTokenLine(2920, groundY - 105, 6);
+        addTokenArc(3480, 320, 4, 36, 36);
+        addTokenLine(3750, 275, 5);
+        addTokenLine(3760, groundY - 85, 6);
+
+        enemies.push(
+          { type: "crawler", x: 600, y: groundY - 62, minX: 510, maxX: 740, vx: 155, hp: 1, maxHp: 1, alive: true, hitFlash: 0, phase: 0 },
+          { type: "flyer", x: 1020, y: 310, baseY: 310, minX: 890, maxX: 1150, vx: 125, hp: 1, maxHp: 1, alive: true, hitFlash: 0, phase: 1 },
+          { type: "boss", x: 1400, y: groundY - 88, minX: 1220, maxX: 1570, vx: 135, hp: 2, maxHp: 2, alive: true, hitFlash: 0, phase: 2 },
+          { type: "flyer", x: 1820, y: 325, baseY: 325, minX: 1680, maxX: 1940, vx: 130, hp: 1, maxHp: 1, alive: true, hitFlash: 0, phase: 3 },
+          { type: "boss", x: 2200, y: groundY - 48, minX: 2020, maxX: 2340, vx: 140, hp: 2, maxHp: 2, alive: true, hitFlash: 0, phase: 4 },
+          { type: "flyer", x: 2660, y: 295, baseY: 295, minX: 2510, maxX: 2790, vx: 135, hp: 1, maxHp: 1, alive: true, hitFlash: 0, phase: 5 },
+          { type: "boss", x: 3040, y: groundY - 88, minX: 2850, maxX: 3190, vx: 150, hp: 2, maxHp: 2, alive: true, hitFlash: 0, phase: 6 },
+          { type: "boss", x: 3880, y: groundY - 68, minX: 3680, maxX: 4010, vx: 155, hp: 2, maxHp: 2, alive: true, hitFlash: 0, phase: 7 }
+        );
+
+        fogs.push(
+          { x: 660, y: groundY - 95, r: 48, phase: 0 },
+          { x: 1500, y: groundY - 105, r: 50, phase: 1.2 },
+          { x: 2100, y: groundY - 80, r: 50, phase: 2.4 },
+          { x: 2920, y: groundY - 105, r: 52, phase: 0.7 },
+          { x: 3740, y: groundY - 95, r: 48, phase: 1.9 }
+        );
+
+        rateWalls.push(
+          { x: 550, y: groundY - 150, w: 30, h: 110, cycle: 2.3, onRatio: 0.52, offset: 0 },
+          { x: 1310, y: groundY - 170, w: 30, h: 110, cycle: 2.2, onRatio: 0.52, offset: 0.7 },
+          { x: 2290, y: groundY - 130, w: 30, h: 110, cycle: 2.1, onRatio: 0.54, offset: 1.4 },
+          { x: 3120, y: groundY - 170, w: 30, h: 110, cycle: 2.1, onRatio: 0.54, offset: 0.3 },
+          { x: 3960, y: groundY - 150, w: 30, h: 110, cycle: 2.0, onRatio: 0.54, offset: 1.0 }
+        );
+
+        npcs.push(
+          { charId: "qwen_office", x: 280, y: 370, text: "千问办公：最终战！冲刺无敌破一切！", gaveBonus: false },
+          { charId: "doubao_office", x: 4030, y: groundY - 40, text: "豆包办公：全体AI为你打Call！", gaveBonus: false }
+        );
+      }
+
+      // 在 AGI 之门附近添加其他未选中的大模型作为欢呼观众席！
+      const spectators = CHARACTERS
+        .filter(c => c.playable)
+        .slice(0, 5)
+        .map((c, idx) => ({
+          charDef: c,
+          x: gateX + 95 + idx * 44,
+          y: platforms[platforms.length - 1].y,
+          phase: idx * 0.9
+        }));
+
+      // 漂浮背景代码块
+      const bgBlocks = [];
+      for (let i = 0; i < 28; i++) {
+        bgBlocks.push({
+          x: i * 190 + Math.random() * 90,
+          y: 60 + Math.random() * 290,
+          text: theme.codeSnippets[i % theme.codeSnippets.length],
+          speed: 0.35 + Math.random() * 0.55,
+          parallax: 0.25 + (i % 3) * 0.16,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+
+      return {
+        index: levelIndex,
+        theme,
+        groundY,
+        gateX,
+        gateY: platforms.find(p => gateX >= p.x && gateX <= p.x + p.w)?.y || groundY,
+        platforms,
+        movingPlatforms,
+        bouncePads,
+        tokens,
+        hearts,
+        enemies,
+        fogs,
+        rateWalls,
+        npcs,
+        spectators,
+        bgBlocks
+      };
+    }
+
+    /* =====================================================================
+       8. 游戏核心状态与实体
+    ===================================================================== */
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const VIRTUAL_H = 600;
+    let viewW = 1000;
+    let dpr = 1;
+
+    const shake = new ScreenShake();
+    const fx = new EffectsManager();
+
+    const state = {
+      mode: "START", // START, PLAYING, PAUSED, LEVEL_CLEAR, GAME_OVER, VICTORY
+      selectedCharId: "gemini",
+      levelIdx: 0,
+      level: null,
+      score: 0,
+      levelTokens: 0,
+      totalTokens: 0,
+      levelBugs: 0,
+      totalBugs: 0,
+      combo: 0,
+      comboTimer: 0,
+      maxCombo: 0,
+      levelMaxCombo: 0,
+      time: 0,
+      hitstop: 0,
+      slowMoTimer: 0,
+      hallucinateTimer: 0,
+      camX: 0,
+      failReason: "",
+      victoryDanceTimer: 0
+    };
+
+    const input = {
+      left: false,
+      right: false,
+      jumpPressed: false,
+      jumpBuffered: 0,
+      skillPressed: false
+    };
+
+    const player = {
+      x: 120,
+      y: 440,
+      vx: 0,
+      vy: 0,
+      w: 36,
+      h: 52,
+      facing: 1,
+      hp: 4,
+      maxHp: 4,
+      grounded: false,
+      coyoteTimer: 0,
+      jumpsLeft: 2,
+      scaleX: 1,
+      scaleY: 1,
+      walkPhase: 0,
+      dashTimer: 0,
+      dashCooldown: 0,
+      dashMaxCooldown: 1.05,
+      invulnTimer: 0,
+      hurtTimer: 0,
+      happyTimer: 0,
+      capsuleLagY: 0,
+      ridingPlatform: null
+    };
+
+    function getSelectedChar() {
+      return CHARACTERS.find(c => c.id === state.selectedCharId) || CHARACTERS[0];
+    }
+
+    /* =====================================================================
+       9. UI 绑定与开始界面的角色卡片渲染
+    ===================================================================== */
+    const dom = {
+      hud: document.getElementById("hud"),
+      hudCharBadge: document.getElementById("hud-char-badge"),
+      hudHp: document.getElementById("hud-hp"),
+      hudSkillBar: document.getElementById("hud-skill-bar"),
+      hudLevel: document.getElementById("hud-level"),
+      hudProgress: document.getElementById("hud-progress"),
+      hudScore: document.getElementById("hud-score"),
+      hudCombo: document.getElementById("hud-combo"),
+      toast: document.getElementById("toast-banner"),
+      touchControls: document.getElementById("touch-controls"),
+      charGrid: document.getElementById("char-grid"),
+      screens: {
+        START: document.getElementById("screen-start"),
+        PAUSED: document.getElementById("screen-pause"),
+        LEVEL_CLEAR: document.getElementById("screen-level-clear"),
+        GAME_OVER: document.getElementById("screen-gameover"),
+        VICTORY: document.getElementById("screen-victory")
+      }
+    };
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      dom.toast.textContent = msg;
+      dom.toast.classList.add("show");
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => dom.toast.classList.remove("show"), 2600);
+    }
+
+    function setScreen(mode) {
+      state.mode = mode;
+      Object.entries(dom.screens).forEach(([k, el]) => {
+        el.classList.toggle("active", k === mode);
+      });
+      dom.hud.style.display = (mode === "START") ? "none" : "flex";
+    }
+
+    function renderCharGrid() {
+      dom.charGrid.innerHTML = "";
+      CHARACTERS.filter(c => c.playable).forEach(ch => {
+        const card = document.createElement("div");
+        card.className = "char-card" + (ch.id === state.selectedCharId ? " selected" : "");
+        card.innerHTML = `
+          <canvas class="char-preview-canvas" width="136" height="136"></canvas>
+          <div class="char-name">${ch.name}</div>
+          <div class="char-skill-tag">⚡ ${ch.skillName}</div>
+        `;
+        card.addEventListener("click", () => {
+          state.selectedCharId = ch.id;
+          sfx.token(2);
+          renderCharGrid();
+        });
+        dom.charGrid.appendChild(card);
+
+        // 在小画布上绘制大头角色 + 头顶图标胶囊预览
+        const pCanvas = card.querySelector("canvas");
+        const pCtx = pCanvas.getContext("2d");
+        pCtx.save();
+        pCtx.scale(1.18, 1.18);
+        drawCartoonCharacter(pCtx, {
+          x: 58,
+          y: 108,
+          charDef: ch,
+          facing: 1,
+          mood: ch.id === state.selectedCharId ? "happy" : "normal",
+          time: 0.4,
+          showCapsule: true
+        });
+        pCtx.restore();
+      });
+    }
+
+    function updateHUD() {
+      const ch = getSelectedChar();
+      dom.hudCharBadge.textContent = ch.abbr;
+      dom.hudCharBadge.style.background = `linear-gradient(135deg, ${ch.capsuleBg[0]}, ${ch.capsuleBg[1]})`;
+      dom.hudCharBadge.style.color = ch.capsuleText;
+
+      let heartsHtml = "";
+      for (let i = 0; i < player.maxHp; i++) {
+        heartsHtml += i < player.hp ? "❤️" : "🖤";
+      }
+      dom.hudHp.textContent = heartsHtml;
+
+      const skillPct = Math.max(0, Math.min(100, (1 - player.dashCooldown / player.dashMaxCooldown) * 100));
+      dom.hudSkillBar.style.width = `${skillPct}%`;
+
+      dom.hudLevel.textContent = `LV ${state.levelIdx + 1}/3`;
+      dom.hudScore.textContent = state.score;
+
+      if (state.level) {
+        const prog = Math.max(0, Math.min(100, (player.x / state.level.gateX) * 100));
+        dom.hudProgress.style.width = `${prog}%`;
+      }
+
+      if (state.combo >= 2 && state.comboTimer > 0) {
+        dom.hudCombo.style.display = "inline-block";
+        dom.hudCombo.textContent = `COMBO x${state.combo}!`;
+      } else {
+        dom.hudCombo.style.display = "none";
+      }
+    }
+
+    /* =====================================================================
+       10. 关卡启动与重置逻辑
+    ===================================================================== */
+    function loadLevel(idx, resetAll = false) {
+      if (resetAll) {
+        state.score = 0;
+        state.totalTokens = 0;
+        state.totalBugs = 0;
+        state.maxCombo = 0;
+      }
+      state.levelIdx = idx;
+      state.level = buildLevel(idx);
+      state.levelTokens = 0;
+      state.levelBugs = 0;
+      state.combo = 0;
+      state.comboTimer = 0;
+      state.levelMaxCombo = 0;
+      state.hitstop = 0;
+      state.slowMoTimer = 0;
+      state.hallucinateTimer = 0;
+      state.victoryDanceTimer = 0;
+      state.camX = 0;
+      fx.clear();
+
+      // 重置玩家状态
+      player.x = 100;
+      player.y = state.level.groundY - 6;
+      player.vx = 0;
+      player.vy = 0;
+      player.facing = 1;
+      player.hp = player.maxHp;
+      player.grounded = false;
+      player.coyoteTimer = 0;
+      player.jumpsLeft = 2;
+      player.scaleX = 1;
+      player.scaleY = 1;
+      player.dashTimer = 0;
+      player.dashCooldown = 0;
+      player.invulnTimer = 0.6;
+      player.hurtTimer = 0;
+      player.happyTimer = 0;
+      player.ridingPlatform = null;
+
+      setScreen("PLAYING");
+      updateHUD();
+      showToast(state.level.theme.name);
+    }
+
+    function addCombo(points, x, y, label = null) {
+      state.combo += 1;
+      state.comboTimer = 2.6;
+      state.levelMaxCombo = Math.max(state.levelMaxCombo, state.combo);
+      state.maxCombo = Math.max(state.maxCombo, state.combo);
+
+      const mult = 1 + Math.min(state.combo - 1, 10) * 0.15;
+      const gained = Math.round(points * mult);
+      state.score += gained;
+
+      const txt = label ? `${label} +${gained}` : `+${gained}`;
+      fx.floatText(x, y, txt, state.combo >= 5 ? "#f43f5e" : "#facc15", state.combo >= 5 ? 23 : 18);
+
+      if (state.combo > 0 && state.combo % 5 === 0) {
+        fx.floatText(x, y - 32, `🔥 ${state.combo} 连击暴走！`, "#38bdf8", 22);
+        shake.add(0.28);
+      }
+    }
+
+    function damagePlayer(reason, knockDir = -1) {
+      if (player.invulnTimer > 0 || player.dashTimer > 0 || state.victoryDanceTimer > 0) return;
+
+      player.hp -= 1;
+      player.invulnTimer = 1.35;
+      player.hurtTimer = 0.42;
+      player.vx = knockDir * 290;
+      player.vy = -420;
+      player.scaleX = 1.55;
+      player.scaleY = 0.55;
+      state.combo = 0;
+      state.comboTimer = 0;
+      state.hitstop = 0.06;
+
+      shake.add(0.75);
+      sfx.hurt();
+      fx.burst(player.x, player.y - 26, ["#f43f5e", "#facc15", "#ffffff"], 18, 320, "star");
+      fx.floatText(player.x, player.y - 72, reason, "#fb7185", 21);
+
+      if (player.hp <= 0) {
+        state.failReason = reason;
+        triggerGameOver();
+      }
+    }
+
+    function triggerGameOver() {
+      sfx.gameOver();
+      document.getElementById("gameover-reason").textContent = `死因：${state.failReason}，快重启算力再来！`;
+      document.getElementById("fail-score").textContent = state.score;
+      document.getElementById("fail-bugs").textContent = state.levelBugs;
+      setScreen("GAME_OVER");
+    }
+
+    function triggerLevelClear() {
+      sfx.levelClear();
+      shake.add(0.65);
+      fx.burst(state.level.gateX, state.level.gateY - 70, ["#facc15", "#38bdf8", "#f43f5e", "#4ade80", "#a855f7"], 45, 380, "confetti");
+      fx.floatText(player.x, player.y - 90, "🌟 AGI 觉醒！", "#facc15", 28);
+
+      if (state.levelIdx >= 2) {
+        document.getElementById("victory-subtitle").textContent = `${getSelectedChar().name} 统治了 3 大算力世界，正式迈入 AGI 纪元！`;
+        document.getElementById("vic-score").textContent = state.score;
+        document.getElementById("vic-tokens").textContent = state.totalTokens;
+        document.getElementById("vic-bugs").textContent = state.totalBugs;
+        document.getElementById("vic-combo").textContent = `x${state.maxCombo}`;
+        setScreen("VICTORY");
+      } else {
+        document.getElementById("clear-subtitle").textContent = `${getSelectedChar().name} 顺利通关 ${state.level.theme.name}！`;
+        document.getElementById("clear-score").textContent = state.score;
+        document.getElementById("clear-tokens").textContent = state.levelTokens;
+        document.getElementById("clear-bugs").textContent = state.levelBugs;
+        document.getElementById("clear-combo").textContent = `x${state.levelMaxCombo}`;
+        setScreen("LEVEL_CLEAR");
+      }
+    }
+
+    /* =====================================================================
+       11. 物理更新、碰撞检测与角色动作控制
+    ===================================================================== */
+    function isRateWallActive(wall, time) {
+      const phase = ((time + wall.offset) % wall.cycle) / wall.cycle;
+      return {
+        active: phase < wall.onRatio,
+        warning: phase >= wall.cycle - 0.5 / wall.cycle || (phase > 0.84)
+      };
+    }
+
+    function updatePlaying(dt) {
+      const lvl = state.level;
+      const ch = getSelectedChar();
+
+      // 通关跳舞演出（短暂慢动作 + 角色跳舞后再弹出结算）
+      if (state.victoryDanceTimer > 0) {
+        state.victoryDanceTimer -= dt;
+        player.vx *= 0.85;
+        player.vy = 0;
+        if (Math.random() < 0.35) {
+          fx.burst(lvl.gateX + (Math.random() - 0.5) * 140, lvl.gateY - 90, ["#facc15", "#38bdf8", "#f43f5e", "#4ade80"], 3, 210, "confetti");
+        }
+        fx.update(dt);
+        shake.update(dt);
+        if (state.victoryDanceTimer <= 0) {
+          triggerLevelClear();
+        }
+        return;
+      }
+
+      // 冷却与计时器
+      if (state.comboTimer > 0) {
+        state.comboTimer -= dt;
+        if (state.comboTimer <= 0) state.combo = 0;
+      }
+      if (state.hallucinateTimer > 0) state.hallucinateTimer -= dt;
+      if (player.invulnTimer > 0) player.invulnTimer -= dt;
+      if (player.hurtTimer > 0) player.hurtTimer -= dt;
+      if (player.happyTimer > 0) player.happyTimer -= dt;
+      if (player.dashCooldown > 0) player.dashCooldown = Math.max(0, player.dashCooldown - dt);
+      if (input.jumpBuffered > 0) input.jumpBuffered -= dt;
+
+      // 更新移动平台位置并记录位移增量
+      for (const mp of lvl.movingPlatforms) {
+        const prevX = mp.x;
+        const prevY = mp.y;
+        const s = (Math.sin(state.time * mp.speed + mp.phase) + 1) * 0.5;
+        mp.x = mp.startX + mp.dx * s;
+        mp.y = mp.startY + mp.dy * s;
+        mp.vx = mp.x - prevX;
+        mp.vy = mp.y - prevY;
+      }
+
+      // 若站在移动平台上，跟随移动
+      if (player.grounded && player.ridingPlatform) {
+        player.x += player.ridingPlatform.vx;
+        player.y += player.ridingPlatform.vy;
+      }
+
+      // 触发冲刺 / 大模型绝招
+      if (input.skillPressed) {
+        input.skillPressed = false;
+        if (player.dashCooldown <= 0 && player.dashTimer <= 0) {
+          player.dashTimer = 0.22;
+          player.dashCooldown = player.dashMaxCooldown;
+          player.vx = player.facing * 790;
+          player.vy = -30;
+          player.scaleX = 1.55;
+          player.scaleY = 0.65;
+          shake.add(0.36);
+          sfx.skill();
+          fx.shockwave(player.x, player.y - 26, ch.skillColor, 95);
+          fx.burst(player.x, player.y - 26, [ch.skillColor, "#ffffff", "#facc15"], 14, 280, "code");
+          fx.floatText(player.x, player.y - 76, `⚡ ${ch.skillName}!`, ch.skillColor, 17);
+        }
+      }
+
+      // 水平移动控制
+      const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+      if (player.dashTimer > 0) {
+        player.dashTimer -= dt;
+        player.vx = player.facing * 760;
+        player.vy = 0;
+        if (Math.random() < 0.75) {
+          fx.addAfterimage(player.x, player.y, ch, player.facing, player.scaleX, player.scaleY);
+        }
+      } else {
+        const targetSpeed = moveDir * 355;
+        const accel = player.grounded ? 2600 : 1700;
+        if (moveDir !== 0) {
+          player.facing = moveDir;
+          if (player.vx < targetSpeed) player.vx = Math.min(targetSpeed, player.vx + accel * dt);
+          else if (player.vx > targetSpeed) player.vx = Math.max(targetSpeed, player.vx - accel * dt);
+        } else {
+          const friction = player.grounded ? 2400 : 750;
+          if (Math.abs(player.vx) <= friction * dt) player.vx = 0;
+          else player.vx -= Math.sign(player.vx) * friction * dt;
+        }
+        // 重力
+        player.vy += 1900 * dt;
+        if (player.vy > 1050) player.vy = 1050;
+      }
+
+      // 土狼时间 + 跳跃缓冲 + 二段跳
+      if (player.grounded) {
+        player.coyoteTimer = 0.11;
+        player.jumpsLeft = 2;
+      } else {
+        player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
+      }
+
+      if (input.jumpBuffered > 0) {
+        if (player.coyoteTimer > 0) {
+          // 第一段跳
+          player.vy = -700;
+          player.grounded = false;
+          player.coyoteTimer = 0;
+          player.jumpsLeft = 1;
+          input.jumpBuffered = 0;
+          player.scaleX = 0.66;
+          player.scaleY = 1.44;
+          sfx.jump(false);
+          fx.dust(player.x, player.y, 7);
+        } else if (player.jumpsLeft > 0) {
+          // 二段跳！
+          player.vy = -645;
+          player.jumpsLeft -= 1;
+          input.jumpBuffered = 0;
+          player.scaleX = 0.64;
+          player.scaleY = 1.46;
+          sfx.jump(true);
+          fx.shockwave(player.x, player.y - 6, ch.skillColor, 48);
+          fx.burst(player.x, player.y, [ch.skillColor, "#ffffff"], 8, 160, "star");
+        }
+      }
+
+      // 合并静态平台与移动平台用于碰撞检测
+      const allPlats = [...lvl.platforms, ...lvl.movingPlatforms];
+
+      // ---- X 轴移动与碰撞 ----
+      player.x += player.vx * dt;
+      if (player.x < 24) {
+        player.x = 24;
+        player.vx = 0;
+      }
+      if (player.x > lvl.gateX + 260) {
+        player.x = lvl.gateX + 260;
+      }
+
+      for (const p of allPlats) {
+        // 仅对厚实地面做侧墙碰撞，薄浮空平台支持从下往上穿跳
+        if (p.h < 40) continue;
+        if (player.y > p.y + 8 && player.y - player.h < p.y + p.h) {
+          if (player.x + player.w / 2 > p.x && player.x - player.w / 2 < p.x + p.w) {
+            if (player.vx > 0) {
+              player.x = p.x - player.w / 2;
+              player.vx = 0;
+            } else if (player.vx < 0) {
+              player.x = p.x + p.w + player.w / 2;
+              player.vx = 0;
+            }
+          }
+        }
+      }
+
+      // ---- Y 轴移动与碰撞 ----
+      const wasGrounded = player.grounded;
+      const prevY = player.y;
+      player.y += player.vy * dt;
+      player.grounded = false;
+      player.ridingPlatform = null;
+
+      for (const p of allPlats) {
+        const horizOverlap = player.x + player.w * 0.44 > p.x && player.x - player.w * 0.44 < p.x + p.w;
+        if (!horizOverlap) continue;
+
+        // 从上方落到平台
+        if (player.vy >= 0 && prevY <= p.y + 14 && player.y >= p.y) {
+          const impactVy = player.vy;
+          player.y = p.y;
+          player.vy = 0;
+          player.grounded = true;
+          if (p.dx !== undefined) player.ridingPlatform = p;
+
+          if (!wasGrounded && impactVy > 220) {
+            player.scaleX = 1.46;
+            player.scaleY = 0.6;
+            sfx.land();
+            fx.dust(player.x, player.y, 8);
+            if (impactVy > 620) shake.add(0.22);
+          }
+        }
+      }
+
+      // 掉落深渊检测
+      if (player.y > VIRTUAL_H + 110) {
+        damagePlayer("掉进算力黑洞!", -player.facing);
+        if (player.hp > 0) {
+          // 传送回最近的安全平台
+          let safePlat = lvl.platforms[0];
+          for (const p of lvl.platforms) {
+            if (p.h >= 40 && p.x <= player.x + 80) safePlat = p;
+          }
+          player.x = safePlat.x + Math.min(90, safePlat.w * 0.4);
+          player.y = safePlat.y - 20;
+          player.vx = 0;
+          player.vy = -220;
+        }
+      }
+
+      // 弹簧跳板碰撞
+      for (const pad of lvl.bouncePads) {
+        if (pad.compress > 0) pad.compress = Math.max(0, pad.compress - dt * 5);
+        if (
+          player.x + 18 > pad.x && player.x - 18 < pad.x + pad.w &&
+          player.y >= pad.y - 4 && player.y <= pad.y + pad.h + 16 &&
+          player.vy >= -80
+        ) {
+          player.vy = pad.power;
+          player.grounded = false;
+          player.jumpsLeft = 1;
+          player.scaleX = 0.56;
+          player.scaleY = 1.58;
+          pad.compress = 1;
+          sfx.bouncePad();
+          shake.add(0.28);
+          fx.shockwave(pad.x + pad.w / 2, pad.y, "#4ade80", 65);
+          fx.floatText(pad.x + pad.w / 2, pad.y - 30, "GPU 弹射!", "#4ade80", 17);
+        }
+      }
+
+      // Token 收集
+      for (const tk of lvl.tokens) {
+        if (tk.collected) continue;
+        const dx = player.x - tk.x;
+        const dy = (player.y - 28) - tk.y;
+        if (dx * dx + dy * dy < 34 * 34) {
+          tk.collected = true;
+          state.levelTokens++;
+          state.totalTokens++;
+          player.happyTimer = 0.25;
+          sfx.token(state.combo + 1);
+          addCombo(100, tk.x, tk.y - 16);
+          fx.burst(tk.x, tk.y, ["#facc15", "#38bdf8", "#ffffff"], 7, 170, "star");
+        }
+      }
+
+      // 回血 GPU 电池拾取
+      for (const ht of lvl.hearts) {
+        if (ht.collected) continue;
+        const dx = player.x - ht.x;
+        const dy = (player.y - 28) - ht.y;
+        if (dx * dx + dy * dy < 34 * 34) {
+          ht.collected = true;
+          player.hp = Math.min(player.maxHp, player.hp + 1);
+          sfx.heal();
+          fx.burst(ht.x, ht.y, ["#4ade80", "#f43f5e", "#ffffff"], 16, 220, "star");
+          fx.floatText(ht.x, ht.y - 22, "❤️ 算力+1!", "#4ade80", 20);
+        }
+      }
+
+      // 办公 NPC 互动送福利
+      for (const npc of lvl.npcs) {
+        if (npc.gaveBonus) continue;
+        if (Math.abs(player.x - npc.x) < 62 && Math.abs(player.y - npc.y) < 75) {
+          npc.gaveBonus = true;
+          sfx.heal();
+          addCombo(250, npc.x, npc.y - 75, "办公助攻");
+          fx.burst(npc.x, npc.y - 40, ["#facc15", "#a855f7", "#38bdf8"], 18, 240, "confetti");
+        }
+      }
+
+      // Bug 怪更新与战斗（踩踏 / 技能冲刺击飞 / 碰撞扣血）
+      for (const en of lvl.enemies) {
+        if (!en.alive) continue;
+        if (en.hitFlash > 0) en.hitFlash -= dt;
+
+        en.x += en.vx * dt;
+        if (en.x < en.minX) { en.x = en.minX; en.vx = Math.abs(en.vx); }
+        if (en.x > en.maxX) { en.x = en.maxX; en.vx = -Math.abs(en.vx); }
+        if (en.type === "flyer") {
+          en.y = en.baseY + Math.sin(state.time * 4.2 + en.phase) * 38;
+        }
+
+        const enR = en.type === "boss" ? 30 : 21;
+        const dx = player.x - en.x;
+        const dy = (player.y - 26) - en.y;
+        const hitDist = enR + (player.dashTimer > 0 ? 34 : 20);
+
+        if (dx * dx + dy * dy < hitDist * hitDist) {
+          const isStomp = player.vy > 60 && (player.y - 10) < en.y + 4;
+          const isSkillHit = player.dashTimer > 0;
+
+          if (isStomp || isSkillHit) {
+            en.hp -= 1;
+            en.hitFlash = 0.25;
+            if (isStomp) {
+              player.vy = -590;
+              player.jumpsLeft = 1;
+              player.scaleX = 1.38;
+              player.scaleY = 0.68;
+            }
+            sfx.stomp();
+            state.hitstop = 0.048;
+
+            if (en.hp <= 0) {
+              en.alive = false;
+              state.levelBugs++;
+              state.totalBugs++;
+              shake.add(en.type === "boss" ? 0.65 : 0.4);
+              if (en.type === "boss") state.slowMoTimer = 0.35;
+              fx.shockwave(en.x, en.y, en.type === "boss" ? "#facc15" : "#4ade80", en.type === "boss" ? 115 : 75);
+              fx.burst(en.x, en.y, ["#4ade80", "#f43f5e", "#facc15", "#38bdf8"], en.type === "boss" ? 28 : 16, 330, "code");
+              addCombo(en.type === "boss" ? 500 : 250, en.x, en.y - 30, en.type === "boss" ? "大BUG已修复!" : "BUG修复!");
+            } else {
+              // Boss 受击击退
+              en.vx = -en.vx;
+              shake.add(0.35);
+              fx.burst(en.x, en.y, ["#facc15", "#ffffff"], 12, 220, "star");
+              fx.floatText(en.x, en.y - 40, "破甲！再来一下!", "#facc15", 18);
+            }
+          } else {
+            damagePlayer("被 Bug 怪咬伤!", dx >= 0 ? 1 : -1);
+          }
+        }
+      }
+
+      // 幻觉雾碰撞检测
+      for (const fog of lvl.fogs) {
+        const fxY = fog.y + Math.sin(state.time * 2.5 + fog.phase) * 14;
+        const dx = player.x - fog.x;
+        const dy = (player.y - 28) - fxY;
+        if (dx * dx + dy * dy < (fog.r + 12) * (fog.r + 12)) {
+          if (player.dashTimer <= 0) {
+            state.hallucinateTimer = 1.6;
+            damagePlayer("陷入幻觉胡言乱语!", dx >= 0 ? 1 : -1);
+          }
+        }
+      }
+
+      // 限流墙 (429) 碰撞检测
+      for (const wall of lvl.rateWalls) {
+        const status = isRateWallActive(wall, state.time);
+        if (!status.active) continue;
+        const overlapX = player.x + 15 > wall.x && player.x - 15 < wall.x + wall.w;
+        const overlapY = player.y > wall.y && player.y - player.h < wall.y + wall.h;
+        if (overlapX && overlapY) {
+          damagePlayer("触发 429 限流墙!", player.x < wall.x ? -1 : 1);
+        }
+      }
+
+      // 到达终点“AGI 之门”！
+      if (Math.abs(player.x - lvl.gateX) < 46 && Math.abs(player.y - lvl.gateY) < 110) {
+        state.victoryDanceTimer = 1.35;
+        state.slowMoTimer = 0.45;
+        state.score += 1000;
+        sfx.levelClear();
+        shake.add(0.55);
+        fx.shockwave(lvl.gateX, lvl.gateY - 60, "#facc15", 150);
+        fx.burst(lvl.gateX, lvl.gateY - 60, ["#facc15", "#38bdf8", "#f43f5e", "#4ade80"], 34, 340, "confetti");
+        fx.floatText(lvl.gateX, lvl.gateY - 125, "🎉 冲入 AGI 之门 +1000!", "#facc15", 24);
+      }
+
+      // 弹性缩放回弹动画 + 跑步相位 + 头顶胶囊惯性延迟
+      player.scaleX += (1 - player.scaleX) * Math.min(1, dt * 13);
+      player.scaleY += (1 - player.scaleY) * Math.min(1, dt * 13);
+      if (player.grounded && Math.abs(player.vx) > 20) {
+        player.walkPhase += dt * (Math.abs(player.vx) / 260);
+      }
+      const targetLag = Math.max(-10, Math.min(12, player.vy * 0.015));
+      player.capsuleLagY += (targetLag - player.capsuleLagY) * Math.min(1, dt * 10);
+
+      // 丝滑前瞻镜头跟随
+      const targetCamX = Math.max(0, Math.min(lvl.gateX + 340 - viewW, player.x - viewW * 0.36 + player.facing * 55));
+      state.camX += (targetCamX - state.camX) * Math.min(1, dt * 7.5);
+
+      fx.update(dt);
+      shake.update(dt);
+      updateHUD();
+    }
+
+    /* =====================================================================
+       12. 场景与实体渲染（视差赛博霓虹 + 漂浮代码块 + 夸张障碍 + AGI之门）
+    ===================================================================== */
+    function drawBackground(ctx, lvl, camX, time) {
+      const th = lvl.theme;
+      // 渐变夜空
+      const sky = ctx.createLinearGradient(0, 0, 0, VIRTUAL_H);
+      sky.addColorStop(0, th.skyTop);
+      sky.addColorStop(0.6, th.skyMid);
+      sky.addColorStop(1, th.skyBot);
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, viewW, VIRTUAL_H);
+
+      // 霓虹透视网格
+      ctx.strokeStyle = th.gridColor;
+      ctx.lineWidth = 1.5;
+      const gridStep = 64;
+      const offsetX = -(camX * 0.25) % gridStep;
+      for (let x = offsetX; x < viewW; x += gridStep) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, VIRTUAL_H);
+        ctx.stroke();
+      }
+      for (let y = 0; y < VIRTUAL_H; y += gridStep) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(viewW, y);
+        ctx.stroke();
+      }
+
+      // 背景斜向平铺视差水印层（@hchunchun4）
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
+      ctx.font = '900 22px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const wmStepX = 240;
+      const wmStepY = 145;
+      const wmOffX = -(camX * 0.12) % wmStepX;
+      for (let row = -1; row <= Math.ceil(VIRTUAL_H / wmStepY) + 1; row++) {
+        const stagger = (row % 2) * (wmStepX * 0.5);
+        for (let col = -1; col <= Math.ceil(viewW / wmStepX) + 2; col++) {
+          const wx = col * wmStepX + wmOffX + stagger;
+          const wy = row * wmStepY;
+          ctx.save();
+          ctx.translate(wx, wy);
+          ctx.rotate(-0.26);
+          ctx.fillText("@hchunchun4", 0, 0);
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+
+      // 远景赛博剪影山峰 / 城市楼宇（视差层 1）
+      ctx.fillStyle = "rgba(15, 23, 42, 0.45)";
+      const cityW = 140;
+      const startIdx = Math.floor((camX * 0.2) / cityW) - 1;
+      for (let i = startIdx; i < startIdx + Math.ceil(viewW / cityW) + 3; i++) {
+        const bx = i * cityW - camX * 0.2;
+        const bh = 110 + Math.abs(Math.sin(i * 1.7 + lvl.index)) * 150;
+        ctx.fillRect(bx + 8, VIRTUAL_H - bh, cityW - 18, bh);
+        // 霓虹窗格
+        ctx.fillStyle = th.neon;
+        ctx.globalAlpha = 0.22;
+        for (let wy = VIRTUAL_H - bh + 18; wy < VIRTUAL_H - 30; wy += 24) {
+          ctx.fillRect(bx + 22, wy, 14, 8);
+          ctx.fillRect(bx + 54, wy, 14, 8);
+          ctx.fillRect(bx + 86, wy, 14, 8);
+        }
+        ctx.globalAlpha = 1;
+
+        // 赛博楼顶霓虹全息招牌植入 @hchunchun4
+        if (Math.abs(i) % 3 === 1) {
+          const signX = bx + cityW / 2 - 1;
+          const signY = VIRTUAL_H - bh - 20;
+          const pulse = 0.68 + Math.sin(time * 3 + i) * 0.2;
+          ctx.save();
+          ctx.globalAlpha = pulse;
+          drawRoundRect(ctx, signX - 54, signY - 11, 108, 22, 7);
+          ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+          ctx.fill();
+          ctx.strokeStyle = th.neon;
+          ctx.lineWidth = 1.8;
+          ctx.shadowColor = th.neon;
+          ctx.shadowBlur = 10;
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = "#f8fafc";
+          ctx.font = '800 11px "Segoe UI", monospace';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("@hchunchun4", signX, signY);
+          ctx.restore();
+        }
+
+        ctx.fillStyle = "rgba(15, 23, 42, 0.45)";
+      }
+
+      // 漂浮发光代码块（视差层 2）
+      for (const b of lvl.bgBlocks) {
+        const sx = b.x - camX * b.parallax;
+        if (sx < -160 || sx > viewW + 160) continue;
+        const sy = b.y + Math.sin(time * b.speed + b.phase) * 14;
+        const isTag = b.text === "@hchunchun4";
+        ctx.save();
+        ctx.globalAlpha = isTag ? 0.68 : 0.48;
+        drawRoundRect(ctx, sx, sy, 118, 30, 10);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+        ctx.fill();
+        ctx.strokeStyle = isTag ? "#facc15" : th.neon;
+        ctx.lineWidth = isTag ? 2 : 1.6;
+        ctx.stroke();
+        ctx.fillStyle = isTag ? "#fde047" : "#e2e8f0";
+        ctx.font = "700 12px monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(b.text, sx + 59, sy + 15);
+        ctx.restore();
+      }
+    }
+
+    function drawPlatform(ctx, p, theme, isMoving = false) {
+      ctx.save();
+      drawRoundRect(ctx, p.x, p.y, p.w, p.h, 12);
+      ctx.fillStyle = isMoving ? "#1e1b4b" : theme.platBody;
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#0f172a";
+      ctx.stroke();
+
+      // 顶部发光霓虹边
+      drawRoundRect(ctx, p.x + 2, p.y + 2, p.w - 4, 11, 8);
+      ctx.fillStyle = isMoving ? "#4ade80" : theme.platTop;
+      ctx.fill();
+
+      // 内部赛博条纹
+      ctx.fillStyle = "rgba(255,255,255,0.08)";
+      for (let x = p.x + 16; x < p.x + p.w - 16; x += 28) {
+        ctx.fillRect(x, p.y + 18, 12, Math.min(10, p.h - 22));
+      }
+      ctx.restore();
+    }
+
+    function drawBouncePad(ctx, pad) {
+      ctx.save();
+      const squeeze = pad.compress * 6;
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(pad.x + 6, pad.y + 8, pad.w - 12, pad.h - 8);
+      drawRoundRect(ctx, pad.x, pad.y + squeeze, pad.w, 11, 6);
+      ctx.fillStyle = "#4ade80";
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = "#0f172a";
+      ctx.stroke();
+
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "900 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("▲▲", pad.x + pad.w / 2, pad.y + squeeze + 9);
+      ctx.restore();
+    }
+
+    function drawToken(ctx, tk, time) {
+      const y = tk.y + Math.sin(time * 5 + tk.bob) * 6;
+      const spin = Math.cos(time * 4.5 + tk.bob);
+      ctx.save();
+      ctx.translate(tk.x, y);
+      ctx.scale(Math.max(0.28, Math.abs(spin)), 1);
+
+      // 发光外圈
+      ctx.shadowColor = "#facc15";
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = "#facc15";
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#fef08a";
+      ctx.beginPath();
+      ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#92400e";
+      ctx.font = "900 13px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("T", 0, 1);
+      ctx.restore();
+    }
+
+    function drawHeartPickup(ctx, ht, time) {
+      const y = ht.y + Math.sin(time * 4) * 7;
+      ctx.save();
+      ctx.translate(ht.x, y);
+      ctx.shadowColor = "#4ade80";
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = "#16a34a";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2.5;
+      drawRoundRect(ctx, -15, -15, 30, 30, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.font = "18px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("❤️", 0, 1);
+      ctx.restore();
+    }
+
+    function drawBugEnemy(ctx, en, time) {
+      ctx.save();
+      ctx.translate(en.x, en.y);
+      const isBoss = en.type === "boss";
+      const isFlyer = en.type === "flyer";
+      const r = isBoss ? 29 : 20;
+      const bounce = Math.abs(Math.sin(time * (isBoss ? 8 : 11) + en.phase)) * 4;
+      ctx.translate(0, -bounce);
+
+      if (en.hitFlash > 0) {
+        ctx.scale(1.25, 0.78);
+      }
+
+      // 飞行小翅膀
+      if (isFlyer) {
+        const wingAng = Math.sin(time * 28 + en.phase) * 0.65;
+        ctx.fillStyle = "rgba(226,232,240,0.85)";
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 2;
+        [-1, 1].forEach(side => {
+          ctx.save();
+          ctx.scale(side, 1);
+          ctx.rotate(wingAng);
+          ctx.beginPath();
+          ctx.ellipse(18, -8, 12, 6, -0.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        });
+      }
+
+      // Bug 触角
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 3;
+      [-1, 1].forEach(side => {
+        ctx.beginPath();
+        ctx.moveTo(side * r * 0.4, -r * 0.7);
+        ctx.lineTo(side * r * 0.75, -r * 1.25);
+        ctx.stroke();
+        ctx.fillStyle = "#facc15";
+        ctx.beginPath();
+        ctx.arc(side * r * 0.75, -r * 1.25, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // 甲壳身体
+      ctx.fillStyle = en.hitFlash > 0 ? "#ffffff" : (isBoss ? "#be123c" : (isFlyer ? "#a21caf" : "#ef4444"));
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 1.12, r * 0.92, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 愤怒眉毛和眼睛
+      const dir = en.vx >= 0 ? 1 : -1;
+      [-7, 7].forEach(ex => {
+        ctx.fillStyle = "#fef08a";
+        ctx.beginPath();
+        ctx.arc(dir * 3 + ex, -2, isBoss ? 6.5 : 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.arc(dir * 5 + ex, -2, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // 凶恶眉线
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(dir * 3 - 13, -10);
+      ctx.lineTo(dir * 3 - 2, -5);
+      ctx.moveTo(dir * 3 + 13, -10);
+      ctx.lineTo(dir * 3 + 2, -5);
+      ctx.stroke();
+
+      // 肚子标签 BUG
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `900 ${isBoss ? 11 : 9}px monospace`;
+      ctx.textAlign = "center";
+      ctx.fillText(isBoss ? `BUG x${en.hp}` : "BUG", 0, r * 0.55);
+
+      ctx.restore();
+    }
+
+    function drawHallucinationFog(ctx, fog, time) {
+      const y = fog.y + Math.sin(time * 2.5 + fog.phase) * 14;
+      ctx.save();
+      ctx.translate(fog.x, y);
+
+      // 旋转霓虹迷雾团
+      for (let i = 0; i < 6; i++) {
+        const a = time * 1.5 + (i * Math.PI) / 3;
+        const ox = Math.cos(a) * fog.r * 0.38;
+        const oy = Math.sin(a) * fog.r * 0.28;
+        const grad = ctx.createRadialGradient(ox, oy, 4, ox, oy, fog.r * 0.78);
+        grad.addColorStop(0, "rgba(217, 70, 239, 0.72)");
+        grad.addColorStop(0.65, "rgba(126, 34, 206, 0.42)");
+        grad.addColorStop(1, "rgba(126, 34, 206, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(ox, oy, fog.r * 0.78, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 搞怪“幻觉”漂浮文字与眩晕眼
+      ctx.fillStyle = "#fdf4ff";
+      ctx.strokeStyle = "#4a044e";
+      ctx.lineWidth = 3;
+      ctx.font = "900 13px sans-serif";
+      ctx.textAlign = "center";
+      const txt = "幻觉 ???";
+      ctx.strokeText(txt, 0, 4);
+      ctx.fillText(txt, 0, 4);
+      ctx.restore();
+    }
+
+    function drawRateWall(ctx, wall, time) {
+      const status = isRateWallActive(wall, time);
+      ctx.save();
+
+      // 底座发生器
+      ctx.fillStyle = "#334155";
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 2.5;
+      drawRoundRect(ctx, wall.x - 4, wall.y + wall.h - 14, wall.w + 8, 14, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      if (status.active) {
+        ctx.shadowColor = "#f43f5e";
+        ctx.shadowBlur = 18;
+        const grad = ctx.createLinearGradient(wall.x, wall.y, wall.x + wall.w, wall.y);
+        grad.addColorStop(0, "rgba(244, 63, 94, 0.92)");
+        grad.addColorStop(0.5, "rgba(254, 205, 211, 0.95)");
+        grad.addColorStop(1, "rgba(244, 63, 94, 0.92)");
+        drawRoundRect(ctx, wall.x, wall.y, wall.w, wall.h - 10, 8);
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        ctx.fillStyle = "#881337";
+        ctx.font = "900 11px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("429", wall.x + wall.w / 2, wall.y + 26);
+        ctx.fillText("限", wall.x + wall.w / 2, wall.y + 52);
+        ctx.fillText("流", wall.x + wall.w / 2, wall.y + 74);
+      } else {
+        // 冷却关闭状态（虚线预览 + 开启前闪烁预警）
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = status.warning ? "#facc15" : "rgba(148, 163, 184, 0.45)";
+        ctx.lineWidth = status.warning ? 3 : 2;
+        ctx.strokeRect(wall.x + 2, wall.y, wall.w - 4, wall.h - 14);
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+
+    function drawAGIGate(ctx, x, y, time) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      // 传送门漩涡光环
+      const pulse = 1 + Math.sin(time * 5) * 0.06;
+      ctx.save();
+      ctx.translate(0, -68);
+      ctx.scale(pulse, pulse);
+      const grad = ctx.createRadialGradient(0, 0, 8, 0, 0, 56);
+      grad.addColorStop(0, "#ffffff");
+      grad.addColorStop(0.35, "#38bdf8");
+      grad.addColorStop(0.7, "#a855f7");
+      grad.addColorStop(1, "rgba(168, 85, 247, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 44, 62, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 拱门柱子
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = "#facc15";
+      ctx.shadowColor = "#facc15";
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(0, -66, 46, Math.PI, 0);
+      ctx.lineTo(46, 0);
+      ctx.moveTo(-46, -66);
+      ctx.lineTo(-46, 0);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // 门头招牌 “AGI 之门”
+      drawRoundRect(ctx, -56, -138, 112, 30, 12);
+      ctx.fillStyle = "#0f172a";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#facc15";
+      ctx.stroke();
+
+      ctx.fillStyle = "#facc15";
+      ctx.font = "900 15px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("🌀 AGI 之门", 0, -123);
+
+      ctx.restore();
+    }
+
+    function drawNPC(ctx, npc, time) {
+      const ch = CHARACTERS.find(c => c.id === npc.charId);
+      if (!ch) return;
+      drawCartoonCharacter(ctx, {
+        x: npc.x,
+        y: npc.y,
+        charDef: ch,
+        facing: player.x < npc.x ? -1 : 1,
+        mood: npc.gaveBonus ? "victory" : "happy",
+        time: time + 0.5,
+        showCapsule: true
+      });
+
+      // 头顶气泡台词
+      if (Math.abs(player.x - npc.x) < 260) {
+        ctx.save();
+        const bx = npc.x;
+        const by = npc.y - 108 + Math.sin(time * 4) * 3;
+        ctx.font = "800 12px sans-serif";
+        const tw = ctx.measureText(npc.text).width + 20;
+        drawRoundRect(ctx, bx - tw / 2, by - 14, tw, 26, 10);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+        ctx.fill();
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = "#fef08a";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(npc.text, bx, by - 1);
+        ctx.restore();
+      }
+    }
+
+    function renderGame() {
+      const lvl = state.level || buildLevel(0);
+      const scale = canvas.height / (VIRTUAL_H * dpr);
+
+      ctx.save();
+      ctx.scale(dpr * scale, dpr * scale);
+
+      // 屏幕抖动应用
+      ctx.translate(viewW / 2 + shake.offsetX, VIRTUAL_H / 2 + shake.offsetY);
+      ctx.rotate(shake.angle);
+      ctx.translate(-viewW / 2, -VIRTUAL_H / 2);
+
+      // 绘制背景
+      drawBackground(ctx, lvl, state.camX, state.time);
+
+      // 世界摄像机变换
+      ctx.save();
+      ctx.translate(-state.camX, 0);
+
+      // 绘制平台
+      for (const p of lvl.platforms) drawPlatform(ctx, p, lvl.theme, false);
+      for (const mp of lvl.movingPlatforms) drawPlatform(ctx, mp, lvl.theme, true);
+      for (const pad of lvl.bouncePads) drawBouncePad(ctx, pad);
+
+      // 绘制终点 AGI 之门 & 欢呼大模型观众团
+      drawAGIGate(ctx, lvl.gateX, lvl.gateY, state.time);
+      for (const sp of lvl.spectators) {
+        if (sp.charDef.id === state.selectedCharId) continue;
+        drawCartoonCharacter(ctx, {
+          x: sp.x,
+          y: sp.y,
+          charDef: sp.charDef,
+          facing: -1,
+          mood: state.victoryDanceTimer > 0 ? "victory" : "happy",
+          time: state.time + sp.phase,
+          showCapsule: true
+        });
+      }
+
+      // 办公助威 NPC
+      for (const npc of lvl.npcs) drawNPC(ctx, npc, state.time);
+
+      // Token 与回血心
+      for (const tk of lvl.tokens) {
+        if (!tk.collected) drawToken(ctx, tk, state.time);
+      }
+      for (const ht of lvl.hearts) {
+        if (!ht.collected) drawHeartPickup(ctx, ht, state.time);
+      }
+
+      // 障碍与敌人
+      for (const wall of lvl.rateWalls) drawRateWall(ctx, wall, state.time);
+      for (const fog of lvl.fogs) drawHallucinationFog(ctx, fog, state.time);
+      for (const en of lvl.enemies) {
+        if (en.alive) drawBugEnemy(ctx, en, state.time);
+      }
+
+      // 绘制主角（开始界面展示预览跳动动画）
+      if (state.mode !== "START") {
+        let mood = "normal";
+        if (state.victoryDanceTimer > 0) mood = "victory";
+        else if (player.hurtTimer > 0) mood = "hurt";
+        else if (player.dashTimer > 0) mood = "dash";
+        else if (player.happyTimer > 0) mood = "happy";
+        else if (!player.grounded) mood = "jump";
+
+        drawCartoonCharacter(ctx, {
+          x: player.x,
+          y: player.y,
+          charDef: getSelectedChar(),
+          facing: player.facing,
+          scaleX: player.scaleX,
+          scaleY: player.scaleY,
+          walkPhase: player.walkPhase,
+          vx: player.vx,
+          vy: player.vy,
+          mood,
+          capsuleOffsetY: player.capsuleLagY,
+          time: state.time,
+          showCapsule: true,
+          invulnFlash: player.invulnTimer > 0
+        });
+      }
+
+      // 粒子、残影、冲击波、飘字
+      fx.draw(ctx);
+
+      ctx.restore(); // 结束摄像机变换
+
+      // 幻觉迷雾边缘炫彩滤镜
+      if (state.hallucinateTimer > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(0.32, state.hallucinateTimer * 0.25);
+        ctx.fillStyle = "#d946ef";
+        ctx.fillRect(0, 0, viewW, VIRTUAL_H);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    /* =====================================================================
+       13. 键盘 + 触屏 + 按钮事件监听
+    ===================================================================== */
+    window.addEventListener("keydown", (e) => {
+      const code = e.code;
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code)) {
+        e.preventDefault();
+      }
+      if (code === "KeyA" || code === "ArrowLeft") input.left = true;
+      if (code === "KeyD" || code === "ArrowRight") input.right = true;
+      if (code === "KeyW" || code === "ArrowUp" || code === "Space") {
+        if (!input.jumpPressed) input.jumpBuffered = 0.14;
+        input.jumpPressed = true;
+      }
+      if (code === "KeyJ" || code === "KeyK" || code === "ShiftLeft" || code === "ShiftRight") {
+        input.skillPressed = true;
+      }
+      if ((code === "KeyP" || code === "Escape") && (state.mode === "PLAYING" || state.mode === "PAUSED")) {
+        setScreen(state.mode === "PLAYING" ? "PAUSED" : "PLAYING");
+      }
+      if (code === "KeyR" && state.mode === "PLAYING") {
+        loadLevel(state.levelIdx, false);
+      }
+      if (code === "KeyM") {
+        const muted = sfx.toggleMute();
+        document.getElementById("btn-mute").textContent = muted ? "🔇" : "🔊";
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      const code = e.code;
+      if (code === "KeyA" || code === "ArrowLeft") input.left = false;
+      if (code === "KeyD" || code === "ArrowRight") input.right = false;
+      if (code === "KeyW" || code === "ArrowUp" || code === "Space") input.jumpPressed = false;
+    });
+
+    // 绑定移动端多点触控按钮（同时兼容鼠标测试）
+    function bindTouchBtn(id, onDown, onUp) {
+      const el = document.getElementById(id);
+      const start = (e) => {
+        e.preventDefault();
+        el.classList.add("pressed");
+        onDown();
+      };
+      const end = (e) => {
+        e.preventDefault();
+        el.classList.remove("pressed");
+        if (onUp) onUp();
+      };
+      el.addEventListener("touchstart", start, { passive: false });
+      el.addEventListener("touchend", end, { passive: false });
+      el.addEventListener("touchcancel", end, { passive: false });
+      el.addEventListener("mousedown", start);
+      el.addEventListener("mouseup", end);
+      el.addEventListener("mouseleave", end);
+    }
+
+    bindTouchBtn("touch-left", () => { input.left = true; }, () => { input.left = false; });
+    bindTouchBtn("touch-right", () => { input.right = true; }, () => { input.right = false; });
+    bindTouchBtn("touch-jump", () => { input.jumpBuffered = 0.14; input.jumpPressed = true; }, () => { input.jumpPressed = false; });
+    bindTouchBtn("touch-skill", () => { input.skillPressed = true; }, null);
+
+    // 自动检测触屏设备显示虚拟按键，也允许桌面点击按钮切换
+    const isTouchDevice = ("ontouchstart" in window) || navigator.maxTouchPoints > 0 || window.innerWidth <= 900;
+    if (isTouchDevice) dom.touchControls.classList.add("visible");
+
+    document.getElementById("btn-touch-toggle").addEventListener("click", () => {
+      dom.touchControls.classList.toggle("visible");
+    });
+
+    // HUD 与弹窗按钮
+    document.getElementById("btn-start-game").addEventListener("click", () => {
+      sfx.init();
+      sfx.levelClear();
+      loadLevel(0, true);
+    });
+
+    document.getElementById("btn-pause").addEventListener("click", () => {
+      if (state.mode === "PLAYING") setScreen("PAUSED");
+      else if (state.mode === "PAUSED") setScreen("PLAYING");
+    });
+
+    document.getElementById("btn-mute").addEventListener("click", () => {
+      const muted = sfx.toggleMute();
+      document.getElementById("btn-mute").textContent = muted ? "🔇" : "🔊";
+    });
+
+    document.getElementById("btn-restart").addEventListener("click", () => {
+      if (state.mode === "PLAYING" || state.mode === "PAUSED") loadLevel(state.levelIdx, false);
+    });
+
+    document.getElementById("btn-resume").addEventListener("click", () => setScreen("PLAYING"));
+    document.getElementById("btn-pause-restart").addEventListener("click", () => loadLevel(state.levelIdx, false));
+    document.getElementById("btn-pause-home").addEventListener("click", () => { renderCharGrid(); setScreen("START"); });
+
+    document.getElementById("btn-next-level").addEventListener("click", () => loadLevel(state.levelIdx + 1, false));
+    document.getElementById("btn-retry").addEventListener("click", () => loadLevel(state.levelIdx, false));
+    document.getElementById("btn-fail-home").addEventListener("click", () => { renderCharGrid(); setScreen("START"); });
+
+    document.getElementById("btn-play-again").addEventListener("click", () => loadLevel(0, true));
+    document.getElementById("btn-vic-home").addEventListener("click", () => { renderCharGrid(); setScreen("START"); });
+
+    /* =====================================================================
+       14. 响应式画布适配与主循环 (requestAnimationFrame)
+    ===================================================================== */
+    function resizeCanvas() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      viewW = Math.max(420, (w / h) * VIRTUAL_H);
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+
+    let lastTime = 0;
+    function gameLoop(ts) {
+      requestAnimationFrame(gameLoop);
+      if (!lastTime) lastTime = ts;
+      let rawDt = Math.min(0.05, (ts - lastTime) / 1000);
+      lastTime = ts;
+
+      state.time += rawDt;
+
+      if (state.mode === "START") {
+        // 开始界面动态背景缓缓巡航
+        if (!state.level) state.level = buildLevel(0);
+        state.camX = (Math.sin(state.time * 0.18) + 1) * 520;
+        renderGame();
+        return;
+      }
+
+      if (state.mode === "PLAYING") {
+        // 打击顿帧与慢动作瞬间
+        if (state.hitstop > 0) {
+          state.hitstop -= rawDt;
+          shake.update(rawDt);
+          renderGame();
+          return;
+        }
+        let dt = rawDt;
+        if (state.slowMoTimer > 0) {
+          state.slowMoTimer -= rawDt;
+          dt *= 0.35;
+        }
+        updatePlaying(dt);
+      }
+
+      renderGame();
+    }
+
+    // 页面加载完成后启动
+    window.addEventListener("load", () => {
+      resizeCanvas();
+      state.level = buildLevel(0);
+      renderCharGrid();
+      requestAnimationFrame(gameLoop);
+    });
+  })();
+  </script>
+</body>
+</html>
